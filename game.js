@@ -98,12 +98,16 @@ let keys = {};
 window.addEventListener("keydown", function (event) {
   // Leave browser shortcuts such as Cmd+R alone.
   if (event.metaKey || event.ctrlKey || event.altKey) return;
+  startSound();
   keys[event.code] = true;
   if (event.code.startsWith("Arrow") || event.code === "Space") {
     event.preventDefault(); // Stop the page from scrolling.
   }
   if (event.code === "KeyR") {
     putCar(START);
+  }
+  if (event.code === "KeyM" && !event.repeat) {
+    toggleMute();
   }
 });
 window.addEventListener("keyup", function (event) {
@@ -213,6 +217,7 @@ function moveToward(value, target, amount) {
 function update(time) {
   if (splashTime > 0) {
     splashTime -= time;
+    updateSound(0, false, false, false);
     if (splashTime <= 0) putCar(safe);
     return;
   }
@@ -254,17 +259,24 @@ function update(time) {
   car.y += Math.sin(car.angle) * car.speed * time;
 
   if (hasCrashed()) {
+    playCrash(Math.abs(car.speed));
     // Go back to where we were and bounce a little.
     car.x = before.x;
     car.y = before.y;
     car.angle = before.angle;
     car.speed = car.speed * -0.3;
   } else if (isWater(car.x, car.y) && !findRoad(car.x, car.y) && !isOnPier(car.x, car.y)) {
+    playSplash();
     splashTime = 1.5;
     car.speed = 0;
   } else if (road) {
     safe = before;
   }
+
+  // The tires screech on pavement when the car brakes hard or turns at high speed.
+  const braking = (keys.Space && Math.abs(car.speed) > 5) || (down && car.speed > 5);
+  const turningFast = (left || right) && car.speed > 18;
+  updateSound(car.speed, up || down, smooth && (braking || turningFast), true);
 
   streetBox.textContent = road && road.name ? road.name : "Nanaimo";
   speedBox.textContent = Math.round(Math.abs(car.speed) * 3.6) + " km/h";

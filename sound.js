@@ -1,0 +1,247 @@
+// This file makes the sounds for the game. There are no audio files: the browser
+// creates every sound from simple waves and "noise" (a hiss, like radio static).
+
+// ---------- Settings: change these numbers and see what happens! ----------
+
+const VOLUME = 0.5;           // 0 is silent and 1 is loudest
+const ENGINE_PITCH = 35;      // a lower number makes a deeper engine
+const GEARS = 5;
+const SHUT_OFF_TIME = 1.5;    // seconds of sitting still before the engine turns off
+const STARTER_TIME = 0.6;     // how long the "ruh-ruh-ruh" lasts, in seconds
+
+// ---------- Setup ----------
+
+let audio = null;             // stays empty until the player presses a key
+let muted = false;
+let mainVolume;
+let noise;
+let engineLoop;
+let engineFilter;
+let engineVolume;
+let screechVolume;
+let roadVolume;
+let engineRunning = false;
+let lastBusyTime = 0;         // the last time the car was moving or the gas was pressed
+let engineStartTime = 0;      // when the engine takes over from the starter
+
+// Browsers don't allow sound until the player does something,
+// so game.js calls this when a key is pressed.
+function startSound() {
+  if (audio) return;
+  audio = new AudioContext();
+
+  // Every sound goes through this volume control on its way to the speakers.
+  mainVolume = audio.createGain();
+  mainVolume.gain.value = muted ? 0 : VOLUME;
+  mainVolume.connect(audio.destination);
+
+  // Make two seconds of noise. We use it for tires, crashes and splashes.
+  noise = audio.createBuffer(1, audio.sampleRate * 2, audio.sampleRate);
+  const samples = noise.getChannelData(0);
+  for (let i = 0; i < samples.length; i++) {
+    samples[i] = Math.random() * 2 - 1;
+  }
+
+  // The engine is a recording we make ourselves, played in a loop.
+  // The filter removes the harsh, buzzy part of the sound.
+  engineVolume = audio.createGain();
+  engineVolume.gain.value = 0;
+  engineFilter = audio.createBiquadFilter();
+  engineFilter.type = "lowpass";
+  engineFilter.Q.value = 0.5;
+  engineFilter.connect(engineVolume);
+  engineVolume.connect(mainVolume);
+  engineLoop = audio.createBufferSource();
+  engineLoop.buffer = makeEngineRecording();
+  engineLoop.loop = true;
+  engineLoop.connect(engineFilter);
+  engineLoop.start();
+
+  // A low rumble from the road that gets louder as you go faster.
+  roadVolume = audio.createGain();
+  roadVolume.gain.value = 0;
+  const road = audio.createBufferSource();
+  road.buffer = noise;
+  road.loop = true;
+  const roadFilter = audio.createBiquadFilter();
+  roadFilter.type = "lowpass";
+  roadFilter.frequency.value = 350;
+  road.connect(roadFilter);
+  roadFilter.connect(roadVolume);
+  roadVolume.connect(mainVolume);
+  road.start();
+
+  // The tire screech is always playing, but it's silent until the car skids.
+  screechVolume = audio.createGain();
+  screechVolume.gain.value = 0;
+  const screech = audio.createBufferSource();
+  screech.buffer = noise;
+  screech.loop = true;
+  const screechFilter = audio.createBiquadFilter();
+  screechFilter.type = "bandpass";
+  screechFilter.frequency.value = 1900;
+  screechFilter.Q.value = 9;
+  screech.connect(screechFilter);
+  screechFilter.connect(screechVolume);
+  screechVolume.connect(mainVolume);
+  screech.start();
+}
+
+// An engine makes its sound from many small explosions, one after another.
+// Each of the 8 cylinders is a little different, which gives the engine its rumble.
+const POPS_PER_SECOND = 50;
+
+function makeEngineRecording() {
+  const rate = audio.sampleRate;
+  const pops = 64;
+  const length = Math.round((pops / POPS_PER_SECOND) * rate);
+  const recording = audio.createBuffer(1, length, rate);
+  const samples = recording.getChannelData(0);
+  const strength = [1, 0.8, 0.94, 0.72, 0.98, 0.84, 0.76, 0.9];
+  const delay = [0, 0.05, -0.03, 0.06, 0.01, -0.05, 0.04, -0.02];
+
+  for (let pop = 0; pop < pops; pop++) {
+    const cylinder = pop % 8;
+    const wobble = (Math.random() - 0.5) * 0.03;
+    const start = Math.round(((pop + delay[cylinder] + wobble) / POPS_PER_SECOND) * rate);
+    const loudness = strength[cylinder] * (0.9 + Math.random() * 0.1);
+
+    // Each pop is a deep thump, a higher knock and a puff of exhaust, all fading fast.
+    for (let i = 0; i < rate * 0.06; i++) {
+      const t = i / rate;
+      const thump = Math.sin(2 * Math.PI * 85 * t) * Math.exp(-t * 70);
+      const knock = Math.sin(2 * Math.PI * 190 * t) * Math.exp(-t * 110) * 0.5;
+      const puff = (Math.random() * 2 - 1) * Math.exp(-t * 120) * 0.3;
+      // Sounds that run past the end continue at the beginning, so the loop has no gap.
+      const place = (start + i + length) % length;
+      samples[place] += (thump + knock + puff) * loudness;
+    }
+  }
+
+  // Keep the recording within the loudest level allowed, which is 1.
+  let loudest = 0;
+  for (const sample of samples) loudest = Math.max(loudest, Math.abs(sample));
+  for (let i = 0; i < length; i++) samples[i] /= loudest;
+  return recording;
+}
+
+// ---------- Sounds that change while you drive ----------
+
+// Change a setting smoothly, because sudden jumps make a clicking sound.
+function glide(setting, value) {
+  setting.setTargetAtTime(value, audio.currentTime, 0.05);
+}
+
+// game.js calls this about 60 times a second.
+function updateSound(speed, gasPressed, skidding, engineOn) {
+  if (!audio) return;
+  const now = audio.currentTime;
+
+  // Turn the engine off after sitting still for a while, or after a splash.
+  if (speed !== 0 || gasPressed) lastBusyTime = now;
+  if (!engineOn || now - lastBusyTime > SHUT_OFF_TIME) {
+    engineRunning = false;
+  }
+
+  // Start it again when the player presses the gas.
+  if (engineOn && gasPressed && !engineRunning) {
+    engineRunning = true;
+    engineStartTime = now + STARTER_TIME;
+    playStarter();
+  }
+  const engineHeard = engineRunning && now >= engineStartTime;
+
+  // Each gear covers part of the speed range. The engine's pitch climbs
+  // through a gear, then drops when the car changes to the next one.
+  const gearSize = TOP_SPEED / GEARS;
+  const gear = Math.min(Math.floor(Math.abs(speed) / gearSize), GEARS - 1);
+  const effort = Math.abs(speed) / gearSize - gear; // 0 to 1 within the gear
+  let pitch = ENGINE_PITCH * (1 + effort * 1.2 + gear * 0.25);
+
+  // Rev up for a moment when the engine first catches.
+  if (now < engineStartTime + 0.3) pitch = pitch * 1.6;
+
+  // Playing the recording faster makes the engine sound higher.
+  glide(engineLoop.playbackRate, pitch / POPS_PER_SECOND);
+  // The engine sounds more open when the gas is pressed, and softer when it isn't.
+  glide(engineFilter.frequency, (gasPressed ? 650 : 350) + effort * 250);
+  glide(engineVolume.gain, !engineHeard ? 0 : gasPressed ? 0.75 : 0.45);
+  glide(roadVolume.gain, Math.min(Math.abs(speed) / TOP_SPEED, 1) * 0.35);
+  glide(screechVolume.gain, skidding ? 0.7 : 0);
+}
+
+// ---------- Sounds that play once ----------
+
+// Play a short burst of noise that fades away.
+function playBurst(filterType, startPitch, endPitch, volume, seconds) {
+  if (!audio) return;
+  const now = audio.currentTime;
+  const burst = audio.createBufferSource();
+  const filter = audio.createBiquadFilter();
+  const fade = audio.createGain();
+  burst.buffer = noise;
+  filter.type = filterType;
+  filter.frequency.setValueAtTime(startPitch, now);
+  filter.frequency.exponentialRampToValueAtTime(endPitch, now + seconds);
+  fade.gain.setValueAtTime(volume, now);
+  fade.gain.exponentialRampToValueAtTime(0.001, now + seconds);
+  burst.connect(filter);
+  filter.connect(fade);
+  fade.connect(mainVolume);
+  burst.start(now);
+  burst.stop(now + seconds);
+}
+
+// The "ruh-ruh-ruh" of a car starting: a buzz that gets loud and quiet four times.
+function playStarter() {
+  const now = audio.currentTime;
+  const pulse = STARTER_TIME / 4;
+  const motor = audio.createOscillator();
+  const filter = audio.createBiquadFilter();
+  const volume = audio.createGain();
+  motor.type = "sawtooth";
+  filter.type = "lowpass";
+  filter.frequency.value = 1100;
+  volume.gain.setValueAtTime(0, now);
+  for (let i = 0; i < 4; i++) {
+    const start = now + i * pulse;
+    motor.frequency.setValueAtTime(85, start);
+    motor.frequency.linearRampToValueAtTime(125, start + pulse);
+    volume.gain.linearRampToValueAtTime(0.4, start + pulse * 0.4);
+    volume.gain.linearRampToValueAtTime(0.05, start + pulse);
+  }
+  volume.gain.linearRampToValueAtTime(0, now + STARTER_TIME + 0.05);
+  motor.connect(filter);
+  filter.connect(volume);
+  volume.connect(mainVolume);
+  motor.start(now);
+  motor.stop(now + STARTER_TIME + 0.05);
+}
+
+// A faster crash is louder. Tiny bumps make no sound.
+function playCrash(speed) {
+  if (speed < 2) return;
+  const loudness = Math.min(speed / 20, 1);
+  playBurst("lowpass", 1200, 80, 0.3 + loudness * 1.2, 0.3 + loudness * 0.4);
+}
+
+function playSplash() {
+  playBurst("bandpass", 2500, 300, 1.5, 1.2);
+}
+
+// ---------- Mute, and pausing when the game is hidden ----------
+
+function toggleMute() {
+  muted = !muted;
+  if (audio) glide(mainVolume.gain, muted ? 0 : VOLUME);
+}
+
+// Stop the engine noise when the player switches to another tab.
+document.addEventListener("visibilitychange", function () {
+  if (!audio) return;
+  if (document.hidden) {
+    audio.suspend();
+  } else {
+    audio.resume();
+  }
+});

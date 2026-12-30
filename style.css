@@ -64,7 +64,7 @@ canvas {
 }
 
 /* On narrow windows, move the help box below the street sign. */
-@media (max-width: 1000px) {
+@media (max-width: 1300px) {
   #help {
     top: 68px;
   }

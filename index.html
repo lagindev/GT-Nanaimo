@@ -14,13 +14,14 @@
   <div id="street"></div>
   <div id="speed"></div>
   <canvas id="minimap"></canvas>
-  <div id="help">Arrow keys or WASD to drive · Space to brake · R to restart</div>
+  <div id="help">Arrow keys or WASD to drive · Space to brake · R to restart · M to mute</div>
 
   <!-- The map is free to use as long as we give credit, so keep this link. -->
   <a id="credit" href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a>
 
-  <!-- map.js must come first, because game.js uses the map. -->
+  <!-- map.js must come first, because game.js uses the map and the sounds. -->
   <script src="map.js"></script>
+  <script src="sound.js"></script>
   <script src="game.js"></script>
 </body>
 </html>
