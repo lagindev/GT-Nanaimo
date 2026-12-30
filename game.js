@@ -1,0 +1,478 @@
+// This file runs the driving game. The map comes from map.js.
+// Distances are in metres. x goes east, and y goes south.
+
+// ---------- Settings: change these numbers and see what happens! ----------
+
+const TOP_SPEED = 41.7;       // metres per second (41.7 is about 150 km/h)
+const OFF_ROAD_SPEED = 9;     // top speed on grass
+const REVERSE_SPEED = 8;
+const ACCELERATION = 11;
+const BRAKING = 26;
+const TURNING = 2.6;          // how sharply the car steers
+const ZOOM = 7;               // how many pixels wide one metre is
+const CAR_COLOR = "#e0312f";
+const MINI_SIZE = 220;        // how many pixels wide the mini-map is
+const MINI_RANGE = 2000;      // how many metres of the city it shows
+
+// The game starts on Front Street, beside the Bastion.
+const START = { x: 288, y: 37, angle: 1.22 };
+
+// ---------- Setup ----------
+
+const canvas = document.getElementById("game");
+const pen = canvas.getContext("2d");
+const streetBox = document.getElementById("street");
+const speedBox = document.getElementById("speed");
+
+const car = { x: START.x, y: START.y, angle: START.angle, speed: 0, length: 4.6, width: 2 };
+
+// The last safe place on a road. The car returns here if it falls in the water.
+let safe = { x: START.x, y: START.y, angle: START.angle };
+let splashTime = 0;
+
+// Make the canvas fill the window.
+function resize() {
+  canvas.width = window.innerWidth;
+  canvas.height = window.innerHeight;
+}
+window.addEventListener("resize", resize);
+resize();
+
+// Work out a box around each shape, so we can quickly skip shapes that are far away.
+function addBox(shape) {
+  shape.left = shape.top = Infinity;
+  shape.right = shape.bottom = -Infinity;
+  for (let i = 0; i < shape.p.length; i += 2) {
+    shape.left = Math.min(shape.left, shape.p[i]);
+    shape.right = Math.max(shape.right, shape.p[i]);
+    shape.top = Math.min(shape.top, shape.p[i + 1]);
+    shape.bottom = Math.max(shape.bottom, shape.p[i + 1]);
+  }
+}
+for (const name in MAP) {
+  if (name !== "bounds") {
+    MAP[name].forEach(addBox);
+  }
+}
+
+// Building outlines join back to where they started.
+for (const building of MAP.buildings) {
+  building.closed = true;
+}
+
+// Draw small roads first, so big roads go on top.
+MAP.roads.sort(function (a, b) {
+  return a.w - b.w;
+});
+
+// ---------- What's near the car ----------
+
+// The map has thousands of shapes, which is too many to check 60 times a second.
+// So we keep a short list of what's near the car, and update it as the car moves.
+let near = {};
+let listX;
+let listY;
+
+function updateNear() {
+  // Reach a bit past the edge of the screen, so nothing pops into view.
+  const reach = Math.max(canvas.width, canvas.height) / 2 / ZOOM + 120;
+  for (const name in MAP) {
+    if (name !== "bounds") {
+      near[name] = MAP[name].filter(function (shape) {
+        return shape.right > car.x - reach && shape.left < car.x + reach &&
+          shape.bottom > car.y - reach && shape.top < car.y + reach;
+      });
+    }
+  }
+  listX = car.x;
+  listY = car.y;
+}
+updateNear();
+window.addEventListener("resize", updateNear);
+
+// ---------- Keyboard ----------
+
+// Remember which keys are being held down.
+let keys = {};
+
+window.addEventListener("keydown", function (event) {
+  // Leave browser shortcuts such as Cmd+R alone.
+  if (event.metaKey || event.ctrlKey || event.altKey) return;
+  keys[event.code] = true;
+  if (event.code.startsWith("Arrow") || event.code === "Space") {
+    event.preventDefault(); // Stop the page from scrolling.
+  }
+  if (event.code === "KeyR") {
+    putCar(START);
+  }
+});
+window.addEventListener("keyup", function (event) {
+  keys[event.code] = false;
+});
+window.addEventListener("blur", function () {
+  keys = {};
+});
+
+function putCar(place) {
+  car.x = place.x;
+  car.y = place.y;
+  car.angle = place.angle;
+  car.speed = 0;
+  updateNear();
+}
+
+// ---------- Questions about the map ----------
+
+// Is the point (x, y) inside this shape?
+function isInside(shape, x, y) {
+  if (x < shape.left || x > shape.right || y < shape.top || y > shape.bottom) return false;
+  const p = shape.p;
+  let inside = false;
+  let j = p.length - 2;
+  for (let i = 0; i < p.length; i += 2) {
+    const crosses = p[i + 1] > y !== p[j + 1] > y;
+    if (crosses && x < ((p[j] - p[i]) * (y - p[i + 1])) / (p[j + 1] - p[i + 1]) + p[i]) {
+      inside = !inside;
+    }
+    j = i;
+  }
+  return inside;
+}
+
+function isInsideAny(shapes, x, y) {
+  return shapes.some(function (shape) {
+    return isInside(shape, x, y);
+  });
+}
+
+// How far is the point (x, y) from this line?
+function distanceToLine(shape, x, y) {
+  const p = shape.p;
+  let nearest = Infinity;
+  for (let i = 0; i < p.length - 2; i += 2) {
+    const dx = p[i + 2] - p[i];
+    const dy = p[i + 3] - p[i + 1];
+    let t = ((x - p[i]) * dx + (y - p[i + 1]) * dy) / (dx * dx + dy * dy || 1);
+    t = Math.max(0, Math.min(1, t));
+    nearest = Math.min(nearest, Math.hypot(x - p[i] - t * dx, y - p[i + 1] - t * dy));
+  }
+  return nearest;
+}
+
+// Find the road under the point (x, y). Roads with names win.
+function findRoad(x, y) {
+  let found = null;
+  for (const road of near.roads) {
+    const reach = road.w / 2 + 1;
+    if (x < road.left - reach || x > road.right + reach) continue;
+    if (y < road.top - reach || y > road.bottom + reach) continue;
+    if (distanceToLine(road, x, y) < reach && (!found || road.name)) {
+      found = road;
+    }
+  }
+  return found;
+}
+
+function isOnPier(x, y) {
+  return near.piers.some(function (pier) {
+    if (pier.closed) return isInside(pier, x, y);
+    if (x < pier.left - 2 || x > pier.right + 2 || y < pier.top - 2 || y > pier.bottom + 2) return false;
+    return distanceToLine(pier, x, y) < 1.5;
+  });
+}
+
+function isWater(x, y) {
+  return !isInsideAny(near.land, x, y) || isInsideAny(near.water, x, y);
+}
+
+// Is any part of the car touching a building or the edge of the map?
+function hasCrashed() {
+  const cos = Math.cos(car.angle);
+  const sin = Math.sin(car.angle);
+  for (const along of [-0.5, 0, 0.5]) {
+    for (const across of [-0.5, 0.5]) {
+      const x = car.x + cos * along * car.length - sin * across * car.width;
+      const y = car.y + sin * along * car.length + cos * across * car.width;
+      if (x < MAP.bounds.minX || x > MAP.bounds.maxX) return true;
+      if (y < MAP.bounds.minY || y > MAP.bounds.maxY) return true;
+      if (isInsideAny(near.buildings, x, y)) return true;
+    }
+  }
+  return false;
+}
+
+// ---------- Moving the car ----------
+
+// Move a number toward a target without going past it.
+function moveToward(value, target, amount) {
+  if (value < target) return Math.min(value + amount, target);
+  return Math.max(value - amount, target);
+}
+
+// "time" is how many seconds have passed since the last picture.
+function update(time) {
+  if (splashTime > 0) {
+    splashTime -= time;
+    if (splashTime <= 0) putCar(safe);
+    return;
+  }
+
+  // Update the nearby list after every 100 metres of driving.
+  if (Math.hypot(car.x - listX, car.y - listY) > 100) {
+    updateNear();
+  }
+
+  const road = findRoad(car.x, car.y);
+  const smooth = road || isInsideAny(near.parking, car.x, car.y) || isOnPier(car.x, car.y);
+  const topSpeed = smooth ? TOP_SPEED : OFF_ROAD_SPEED;
+
+  const up = keys.ArrowUp || keys.KeyW;
+  const down = keys.ArrowDown || keys.KeyS;
+  const left = keys.ArrowLeft || keys.KeyA;
+  const right = keys.ArrowRight || keys.KeyD;
+
+  // Speed up, slow down or coast.
+  if (keys.Space) {
+    car.speed = moveToward(car.speed, 0, BRAKING * time);
+  } else if (up) {
+    car.speed = moveToward(car.speed, topSpeed, (car.speed < 0 || car.speed > topSpeed ? BRAKING : ACCELERATION) * time);
+  } else if (down) {
+    car.speed = moveToward(car.speed, -REVERSE_SPEED, (car.speed > 0 ? BRAKING : ACCELERATION) * time);
+  } else {
+    car.speed = moveToward(car.speed, 0, (car.speed > topSpeed ? BRAKING : 5) * time);
+  }
+
+  // Remember where we were, in case we hit something.
+  const before = { x: car.x, y: car.y, angle: car.angle };
+
+  // The car can only turn while it's moving.
+  const grip = Math.max(-1, Math.min(1, car.speed / 8));
+  if (left) car.angle -= TURNING * grip * time;
+  if (right) car.angle += TURNING * grip * time;
+
+  car.x += Math.cos(car.angle) * car.speed * time;
+  car.y += Math.sin(car.angle) * car.speed * time;
+
+  if (hasCrashed()) {
+    // Go back to where we were and bounce a little.
+    car.x = before.x;
+    car.y = before.y;
+    car.angle = before.angle;
+    car.speed = car.speed * -0.3;
+  } else if (isWater(car.x, car.y) && !findRoad(car.x, car.y) && !isOnPier(car.x, car.y)) {
+    splashTime = 1.5;
+    car.speed = 0;
+  } else if (road) {
+    safe = before;
+  }
+
+  streetBox.textContent = road && road.name ? road.name : "Nanaimo";
+  speedBox.textContent = Math.round(Math.abs(car.speed) * 3.6) + " km/h";
+}
+
+// ---------- Drawing ----------
+
+// Trace a shape with the pen. Closed shapes join back to where they started.
+function trace(shape, closed) {
+  pen.beginPath();
+  for (let i = 0; i < shape.p.length; i += 2) {
+    pen.lineTo(shape.p[i], shape.p[i + 1]);
+  }
+  if (closed) pen.closePath();
+}
+
+function draw() {
+  // How much of the map fits on the screen, in metres from the car?
+  const halfWidth = canvas.width / 2 / ZOOM;
+  const halfHeight = canvas.height / 2 / ZOOM;
+
+  function visible(shapes) {
+    return shapes.filter(function (s) {
+      return s.right > car.x - halfWidth - 10 && s.left < car.x + halfWidth + 10 &&
+        s.bottom > car.y - halfHeight - 10 && s.top < car.y + halfHeight + 10;
+    });
+  }
+  function fill(shapes, color) {
+    pen.fillStyle = color;
+    for (const shape of visible(shapes)) {
+      trace(shape, true);
+      pen.fill();
+    }
+  }
+  function stroke(shapes, color, width) {
+    pen.strokeStyle = color;
+    for (const shape of visible(shapes)) {
+      pen.lineWidth = width || shape.w;
+      trace(shape, shape.closed);
+      pen.stroke();
+    }
+  }
+
+  // Start with water everywhere, then draw the city on top.
+  pen.setTransform(1, 0, 0, 1, 0, 0);
+  pen.fillStyle = "#2f6f8f";
+  pen.fillRect(0, 0, canvas.width, canvas.height);
+
+  // Move the map so the car is in the middle of the screen.
+  pen.setTransform(ZOOM, 0, 0, ZOOM, canvas.width / 2 - car.x * ZOOM, canvas.height / 2 - car.y * ZOOM);
+  pen.lineCap = "round";
+  pen.lineJoin = "round";
+
+  fill(near.land, "#a9b98d");
+  fill(near.parks, "#7fa765");
+  fill(near.water, "#2f6f8f");
+  fill(near.parking, "#8b8f91");
+  fill(near.piers.filter(function (pier) { return pier.closed; }), "#a58a68");
+  stroke(near.piers, "#a58a68", 3);
+  stroke(near.paths, "#d3c9b0", 1.5);
+  stroke(near.rails, "#5d4a3c", 1.5);
+
+  // Roads: a light edge first, then the pavement, then a yellow line.
+  const roads = visible(near.roads);
+  for (const road of roads) {
+    pen.strokeStyle = "#cfcfc8";
+    pen.lineWidth = road.w + 1.5;
+    trace(road);
+    pen.stroke();
+  }
+  stroke(roads, "#50555a");
+  pen.setLineDash([3, 4]);
+  pen.lineCap = "butt";
+  stroke(roads.filter(function (road) { return road.w >= 9; }), "#e5c14b", 0.25);
+  pen.setLineDash([]);
+
+  drawCar();
+
+  fill(near.buildings, "#b9826a");
+  stroke(near.buildings, "#7d5443", 0.5);
+
+  // Names of buildings and parks.
+  pen.font = "bold 2.2px system-ui, sans-serif";
+  pen.textAlign = "center";
+  pen.lineWidth = 0.6;
+  pen.strokeStyle = "#1f2d28";
+  pen.fillStyle = "white";
+  for (const place of visible(near.buildings.concat(near.parks))) {
+    if (place.name) {
+      const x = (place.left + place.right) / 2;
+      const y = (place.top + place.bottom) / 2;
+      pen.strokeText(place.name, x, y);
+      pen.fillText(place.name, x, y);
+    }
+  }
+
+  if (splashTime > 0) {
+    pen.setTransform(1, 0, 0, 1, canvas.width / 2, canvas.height / 2);
+    pen.font = "bold 64px system-ui, sans-serif";
+    pen.fillText("SPLASH!", 0, -40);
+  }
+}
+
+function drawCar() {
+  if (splashTime > 0) return;
+  const l = car.length;
+  const w = car.width;
+  pen.save();
+  pen.translate(car.x, car.y);
+  pen.rotate(car.angle);
+  pen.fillStyle = CAR_COLOR;
+  pen.fillRect(-l / 2, -w / 2, l, w);
+  pen.fillStyle = "#1c2830"; // front and back windows
+  pen.fillRect(l * 0.12, -w * 0.4, l * 0.16, w * 0.8);
+  pen.fillRect(-l * 0.36, -w * 0.4, l * 0.1, w * 0.8);
+  pen.fillStyle = "#fff3b0"; // headlights
+  pen.fillRect(l / 2 - 0.25, -w / 2 + 0.1, 0.25, 0.45);
+  pen.fillRect(l / 2 - 0.25, w / 2 - 0.55, 0.25, 0.45);
+  pen.restore();
+}
+
+// ---------- The mini-map ----------
+
+const mini = document.getElementById("minimap");
+const miniPen = mini.getContext("2d");
+mini.width = MINI_SIZE;
+mini.height = MINI_SIZE;
+
+// Draw the whole city once, on a hidden canvas. After that, we only copy the part we need.
+const CITY_SCALE = 0.2; // pixels for each metre
+const city = document.createElement("canvas");
+
+function drawCity() {
+  city.width = (MAP.bounds.maxX - MAP.bounds.minX) * CITY_SCALE;
+  city.height = (MAP.bounds.maxY - MAP.bounds.minY) * CITY_SCALE;
+  const cityPen = city.getContext("2d");
+  cityPen.scale(CITY_SCALE, CITY_SCALE);
+  cityPen.translate(-MAP.bounds.minX, -MAP.bounds.minY);
+
+  function traceCity(shape) {
+    cityPen.beginPath();
+    for (let i = 0; i < shape.p.length; i += 2) {
+      cityPen.lineTo(shape.p[i], shape.p[i + 1]);
+    }
+  }
+  function fillCity(shapes, color) {
+    cityPen.fillStyle = color;
+    for (const shape of shapes) {
+      traceCity(shape);
+      cityPen.fill();
+    }
+  }
+
+  fillCity([{ p: [-20000, -20000, 20000, -20000, 20000, 20000, -20000, 20000] }], "#2f6f8f");
+  fillCity(MAP.land, "#dfe3d3");
+  fillCity(MAP.parks, "#a9c994");
+  fillCity(MAP.water, "#2f6f8f");
+
+  // Skip tiny lanes, and draw big roads wider so they stand out.
+  for (const road of MAP.roads) {
+    if (road.w >= 9) {
+      cityPen.strokeStyle = road.w >= 11 ? "#d9822b" : "#7d8488";
+      cityPen.lineWidth = road.w >= 11 ? 32 : 14;
+      traceCity(road);
+      cityPen.stroke();
+    }
+  }
+}
+drawCity();
+
+function drawMiniMap() {
+  // Copy the part of the city around the car.
+  const size = MINI_RANGE * CITY_SCALE;
+  const x = (car.x - MAP.bounds.minX) * CITY_SCALE - size / 2;
+  const y = (car.y - MAP.bounds.minY) * CITY_SCALE - size / 2;
+  miniPen.fillStyle = "#39444a"; // shows past the edge of the map
+  miniPen.fillRect(0, 0, MINI_SIZE, MINI_SIZE);
+  miniPen.drawImage(city, x, y, size, size, 0, 0, MINI_SIZE, MINI_SIZE);
+
+  // Draw an arrow in the middle, pointing the way the car is facing.
+  miniPen.save();
+  miniPen.translate(MINI_SIZE / 2, MINI_SIZE / 2);
+  miniPen.rotate(car.angle);
+  miniPen.beginPath();
+  miniPen.moveTo(11, 0);
+  miniPen.lineTo(-8, 7);
+  miniPen.lineTo(-4, 0);
+  miniPen.lineTo(-8, -7);
+  miniPen.closePath();
+  miniPen.fillStyle = CAR_COLOR;
+  miniPen.strokeStyle = "white";
+  miniPen.lineWidth = 2;
+  miniPen.stroke();
+  miniPen.fill();
+  miniPen.restore();
+}
+
+// ---------- The game loop ----------
+
+// The browser calls this about 60 times a second: move a little, then draw.
+let lastTime = performance.now();
+
+function loop(now) {
+  const time = Math.min((now - lastTime) / 1000, 0.05);
+  lastTime = now;
+  update(time);
+  draw();
+  drawMiniMap();
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);

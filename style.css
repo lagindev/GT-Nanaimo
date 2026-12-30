@@ -1,0 +1,71 @@
+/* This file controls how the page looks. The game itself is drawn by game.js. */
+
+body {
+  margin: 0;
+  overflow: hidden;
+  background-color: #2f6f8f;
+  font-family: system-ui, sans-serif;
+}
+
+canvas {
+  display: block;
+}
+
+/* The boxes on top of the game share this look. */
+#street,
+#speed,
+#help {
+  position: fixed;
+  padding: 8px 16px;
+  border-radius: 8px;
+  background-color: rgba(20, 28, 32, 0.85);
+  color: white;
+}
+
+/* The street sign at the top. */
+#street {
+  top: 16px;
+  left: 50%;
+  transform: translateX(-50%);
+  background-color: #14613f;
+  font-size: 20px;
+  font-weight: bold;
+}
+
+#speed {
+  bottom: 16px;
+  left: 16px;
+  font-size: 24px;
+}
+
+#help {
+  top: 16px;
+  left: 16px;
+  font-size: 14px;
+}
+
+/* The mini-map sits just above the map credit. */
+#minimap {
+  position: fixed;
+  right: 16px;
+  bottom: 40px;
+  border: 3px solid white;
+  border-radius: 12px;
+}
+
+#credit {
+  position: fixed;
+  right: 0;
+  bottom: 0;
+  padding: 4px 8px;
+  background-color: rgba(255, 255, 255, 0.85);
+  color: #1f2d28;
+  font-size: 12px;
+}
+
+/* On narrow windows, move the help box below the street sign. */
+@media (max-width: 1000px) {
+  #help {
+    top: 68px;
+  }
+}

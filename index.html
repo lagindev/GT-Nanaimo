@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Nanaimo Drive</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <!-- A canvas is a blank picture that game.js draws on. -->
+  <canvas id="game"></canvas>
+
+  <!-- These boxes sit on top of the game. -->
+  <div id="street"></div>
+  <div id="speed"></div>
+  <canvas id="minimap"></canvas>
+  <div id="help">Arrow keys or WASD to drive · Space to brake · R to restart</div>
+
+  <!-- The map is free to use as long as we give credit, so keep this link. -->
+  <a id="credit" href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a>
+
+  <!-- map.js must come first, because game.js uses the map. -->
+  <script src="map.js"></script>
+  <script src="game.js"></script>
+</body>
+</html>
