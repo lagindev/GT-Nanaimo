@@ -6,6 +6,8 @@
 const TRAFFIC_COUNT = 30;     // the most vehicles at one time (0 turns traffic off)
 const TRUCK_SHARE = 0.2;      // 0.2 means 20 out of every 100 vehicles are trucks
 const TRAFFIC_GAP = 25;       // new vehicles appear at least this many metres apart
+const JAM_SIZE = 5;           // drivers start honking when you hold up this many vehicles
+const JAM_PATIENCE = 3;       // seconds they wait before they start
 const TRAFFIC_COLORS = ["#f2f2f0", "#2b2f33", "#9aa3a8", "#2d5f9e", "#3f7d54", "#c9a227", "#7a3b69"];
 
 // ---------- Which roads connect to which ----------
@@ -53,8 +55,9 @@ function laneOffset(road, lane) {
 }
 
 // Choose where to go at the end of a step. The answer is null at a dead end.
-function chooseNextStep(step) {
-  const choices = [];
+// "visited" is a list of places to avoid, so first responders don't drive in circles.
+function chooseNextStep(step, visited) {
+  let choices = [];
   let total = 0;
   for (const place of junctions.get(pointName(step.road, step.to))) {
     for (const direction of [1, -1]) {
@@ -67,9 +70,15 @@ function chooseNextStep(step) {
       // Prefer going straight and staying on big roads.
       const chance = next.road.w * (straightness > 0.85 ? 6 : 1);
       choices.push({ next, chance });
-      total += chance;
     }
   }
+  if (visited) {
+    const fresh = choices.filter(function (choice) {
+      return !visited.has(pointName(choice.next.road, choice.next.to));
+    });
+    if (fresh.length > 0) choices = fresh;
+  }
+  for (const choice of choices) total += choice.chance;
   let pick = Math.random() * total;
   for (const choice of choices) {
     pick -= choice.chance;
@@ -83,7 +92,8 @@ function chooseNextStep(step) {
 
 // The point where a vehicle's lane passes from one step to the next.
 function laneCorner(vehicle, step, next) {
-  const offset = (laneOffset(step.road, vehicle.lane) + laneOffset(next.road, vehicle.lane)) / 2;
+  // First responders drive down the middle of the road.
+  const offset = vehicle.usesMiddle ? 0 : (laneOffset(step.road, vehicle.lane) + laneOffset(next.road, vehicle.lane)) / 2;
   const straightness = step.dx * next.dx + step.dy * next.dy;
   const size = straightness < -0.8 ? 0 : offset / (1 + straightness);
   // (-dy, dx) points to the right of a vehicle travelling along (dx, dy).
@@ -93,13 +103,14 @@ function laneCorner(vehicle, step, next) {
 // Plan the route a little way ahead. "path" is a list of points along the lane.
 function planAhead(vehicle) {
   const path = vehicle.path;
-  while (!vehicle.ending && vehicle.planned - vehicle.along < 80) {
+  while (!vehicle.ending && vehicle.planned - vehicle.along < vehicle.lookAhead) {
     const last = path[path.length - 1];
-    const next = chooseNextStep(last.step);
+    const next = chooseNextStep(last.step, vehicle.visited);
     if (next === null) {
       vehicle.ending = true;
       return;
     }
+    if (vehicle.visited) vehicle.visited.add(pointName(next.road, next.to));
     const corner = laneCorner(vehicle, last.step, next);
     corner.at = last.at + Math.hypot(corner.x - last.x, corner.y - last.y);
     path.push(corner);
@@ -136,6 +147,14 @@ function smoothPoint(path, at) {
 // The front follows the lane, and the back is pulled along behind it, like a real vehicle.
 function placeVehicle(vehicle) {
   const front = smoothPoint(vehicle.path, vehicle.along);
+  if (vehicle.shift !== 0) {
+    // Move sideways, at a right angle to the lane.
+    const behind = smoothPoint(vehicle.path, vehicle.along - 1);
+    const ahead = smoothPoint(vehicle.path, vehicle.along + 1);
+    const length = Math.hypot(ahead.x - behind.x, ahead.y - behind.y) || 1;
+    front.x += (-(ahead.y - behind.y) / length) * vehicle.shift;
+    front.y += ((ahead.x - behind.x) / length) * vehicle.shift;
+  }
   const wheelbase = vehicle.length * 0.6;
   const backX = vehicle.frontX - Math.cos(vehicle.angle) * wheelbase;
   const backY = vehicle.frontY - Math.sin(vehicle.angle) * wheelbase;
@@ -181,7 +200,10 @@ function tryToAddVehicle() {
     waiting: 0,
     stunned: 0,
     pushing: 0,
+    lookAhead: 80, // how many metres of road to plan in advance
+    shift: 0, // how far it has pulled over, to the right of its lane
     honkWait: 0,
+    hornPitch: 0.88 + Math.random() * 0.24, // so every horn sounds a little different
     braking: false,
     ending: false,
   };
@@ -214,6 +236,7 @@ function resetTraffic() {
     return Math.hypot(vehicle.x - car.x, vehicle.y - car.y) > 15 && distanceOffScreen(vehicle.x, vehicle.y) < 60;
   });
   fillView = traffic.length === 0;
+  responder = null;
 }
 
 // ---------- Not hitting things ----------
@@ -240,6 +263,7 @@ function vehiclesTouch(a, b) {
 
 // Which vehicle has the player hit? The answer is undefined if there isn't one.
 function findHitVehicle() {
+  if (responder && vehiclesTouch(responder, car)) return responder;
   return traffic.find(function (vehicle) {
     return vehiclesTouch(vehicle, car);
   });
@@ -250,7 +274,7 @@ function honk(vehicle) {
   if (vehicle.honkWait > 0) return;
   vehicle.honkWait = 3;
   const distance = Math.hypot(vehicle.x - car.x, vehicle.y - car.y);
-  playHonk(vehicle.isTruck, 1 - distance / 150); // quieter when it's far away
+  playHonk(vehicle.isTruck, 1 - distance / 150, vehicle.hornPitch); // quieter when it's far away
 }
 
 // Honk when two traffic vehicles clip each other. We remember who was already
@@ -269,6 +293,65 @@ function honkAtBumps() {
     }
   }
   bumps = bumpsNow;
+}
+
+// ---------- Honking at the player for blocking traffic ----------
+
+let jamTime = 0; // how long the player has been holding up traffic
+let nextJamHonk = 0;
+
+// Make a list of everyone who is stuck because of the player.
+function findJam() {
+  // Start with the vehicles stopped right behind the player.
+  const jam = traffic.filter(function (vehicle) {
+    return vehicle.speed < 1 && !hearsSiren(vehicle) && safeSpeedBehind(vehicle, car) < 1.5;
+  });
+  // Then add whoever is stopped behind them, and whoever is behind those, and so on.
+  for (const front of jam) {
+    for (const vehicle of traffic) {
+      if (jam.includes(vehicle) || vehicle.speed >= 1 || hearsSiren(vehicle)) continue;
+      const space = spaceOnRoute(vehicle, front);
+      if (space !== null && space < 6) jam.push(vehicle);
+    }
+  }
+  return jam;
+}
+
+// Is the player stopped for a good reason? Then nobody should honk.
+function playerIsWaiting(jam) {
+  const dx = Math.cos(car.angle);
+  const dy = Math.sin(car.angle);
+  // Is there a red or yellow light just ahead?
+  const atLight = stopLines.some(function (line) {
+    const gapX = line.p[0] - car.x;
+    const gapY = line.p[1] - car.y;
+    const ahead = gapX * dx + gapY * dy;
+    const sideways = Math.abs(-gapX * dy + gapY * dx);
+    const sameWay = Math.cos(line.angle - car.angle) > 0.8;
+    return sameWay && ahead > -1 && ahead < 15 && sideways < line.road.w / 2 && lightColor(line) !== "green";
+  });
+  if (atLight) return true;
+  // Is the player stuck behind someone else?
+  return traffic.some(function (vehicle) {
+    const sameWay = Math.cos(vehicle.angle - car.angle) > 0.7;
+    return sameWay && !jam.includes(vehicle) && vehicle.speed < 1 && safeSpeedBehind(car, vehicle) < 8;
+  });
+}
+
+function honkAtPlayer(time) {
+  const jam = splashTime <= 0 && Math.abs(car.speed) < 3 ? findJam() : [];
+  if (jam.length < JAM_SIZE || playerIsWaiting(jam)) {
+    jamTime = 0;
+    return;
+  }
+  jamTime += time;
+  nextJamHonk -= time;
+  if (jamTime > JAM_PATIENCE && nextJamHonk <= 0) {
+    honk(jam[Math.floor(Math.random() * jam.length)]);
+    // More vehicles, and a longer wait, mean more honking.
+    const anger = Math.min(jam.length / JAM_SIZE + jamTime / 20, 4);
+    nextJamHonk = (0.5 + Math.random() * 1.5) / anger;
+  }
 }
 
 // How fast can we go without hitting this other vehicle?
@@ -407,6 +490,9 @@ function driveVehicle(vehicle, time) {
     }
   }
 
+  // Pull over for a siren.
+  speed = makeWay(vehicle, speed, time);
+
   vehicle.honkWait = Math.max(0, vehicle.honkWait - time);
 
   // Sit still for a moment after being hit.
@@ -450,6 +536,7 @@ function updateTraffic(time) {
     driveVehicle(vehicle, time);
   }
   honkAtBumps();
+  honkAtPlayer(time);
 }
 
 // ---------- Drawing ----------

@@ -369,6 +369,7 @@ function draw() {
 
   drawStopLines();
   drawTraffic();
+  drawResponder();
   drawCar();
 
   fill(near.buildings, "#b9826a");
@@ -504,6 +505,7 @@ function loop(now) {
   if (!menuOpen) {
     update(time);
     updateLights(time);
+    updateResponder(time);
     updateTraffic(time);
   }
   draw();

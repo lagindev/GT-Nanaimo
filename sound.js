@@ -7,6 +7,7 @@ const VOLUME = 0.5;           // 0 is silent and 1 is loudest
 const ENGINE_PITCH = 35;      // a lower number makes a deeper engine
 const GEARS = 5;
 const HONK_VOLUME = 0.25;
+const SIREN_VOLUME = 0.18;
 const SHUT_OFF_TIME = 1.5;    // seconds of sitting still before the engine turns off
 const STARTER_TIME = 0.6;     // how long the "ruh-ruh-ruh" lasts, in seconds
 
@@ -21,6 +22,8 @@ let engineFilter;
 let engineVolume;
 let screechVolume;
 let roadVolume;
+let sirenWave;
+let sirenVolume;
 let engineRunning = false;
 let lastBusyTime = 0;         // the last time the car was moving or the gas was pressed
 let engineStartTime = 0;      // when the engine takes over from the starter
@@ -71,6 +74,19 @@ function startSound() {
   roadFilter.connect(roadVolume);
   roadVolume.connect(mainVolume);
   road.start();
+
+  // The siren is silent until a first responder comes along.
+  sirenVolume = audio.createGain();
+  sirenVolume.gain.value = 0;
+  sirenWave = audio.createOscillator();
+  sirenWave.type = "sawtooth";
+  const sirenFilter = audio.createBiquadFilter();
+  sirenFilter.type = "lowpass";
+  sirenFilter.frequency.value = 900; // a lower number makes the siren softer
+  sirenWave.connect(sirenFilter);
+  sirenFilter.connect(sirenVolume);
+  sirenVolume.connect(mainVolume);
+  sirenWave.start();
 
   // The tire screech is always playing, but it's silent until the car skids.
   screechVolume = audio.createGain();
@@ -171,6 +187,23 @@ function updateSound(speed, gasPressed, skidding, engineOn) {
   glide(screechVolume.gain, skidding ? 0.7 : 0);
 }
 
+// Each siren slides between a low and a high note. "seconds" is how long that takes.
+const SIRENS = {
+  police: { low: 420, high: 820, seconds: 0.8 },
+  ambulance: { low: 380, high: 720, seconds: 3 },
+  fire: { low: 260, high: 520, seconds: 4.5 },
+};
+
+function updateSiren(name, loudness, pitchChange) {
+  if (!audio) return;
+  glide(sirenVolume.gain, loudness * SIREN_VOLUME);
+  if (!name) return;
+  const siren = SIRENS[name];
+  // This wave goes smoothly up and down between 0 and 1.
+  const wave = 0.5 - 0.5 * Math.cos((audio.currentTime / siren.seconds) * Math.PI * 2);
+  sirenWave.frequency.setTargetAtTime((siren.low + (siren.high - siren.low) * wave) * pitchChange, audio.currentTime, 0.02);
+}
+
 // ---------- Sounds that play once ----------
 
 // Play a short burst of noise that fades away.
@@ -227,7 +260,7 @@ function playCrash(speed) {
 }
 
 // A horn is two notes played together. Trucks have a deeper horn than cars.
-function playHonk(isTruck, loudness) {
+function playHonk(isTruck, loudness, pitchChange) {
   if (!audio || loudness <= 0) return;
   const start = audio.currentTime + 0.15; // just after the crash
   const end = start + (isTruck ? 0.7 : 0.4);
@@ -244,7 +277,7 @@ function playHonk(isTruck, loudness) {
   for (const note of isTruck ? [185, 233] : [415, 523]) {
     const horn = audio.createOscillator();
     horn.type = "sawtooth";
-    horn.frequency.value = note;
+    horn.frequency.value = note * pitchChange;
     horn.connect(filter);
     horn.start(start);
     horn.stop(end);
