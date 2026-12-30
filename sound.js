@@ -236,12 +236,20 @@ function toggleMute() {
   if (audio) glide(mainVolume.gain, muted ? 0 : VOLUME);
 }
 
-// Stop the engine noise when the player switches to another tab.
-document.addEventListener("visibilitychange", function () {
+// Be quiet while the menu is open, or when the player switches to another tab.
+let soundPaused = false;
+
+function pauseSound(paused) {
+  soundPaused = paused;
+  updatePause();
+}
+
+function updatePause() {
   if (!audio) return;
-  if (document.hidden) {
+  if (soundPaused || document.hidden) {
     audio.suspend();
   } else {
     audio.resume();
   }
-});
+}
+document.addEventListener("visibilitychange", updatePause);

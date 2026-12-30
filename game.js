@@ -3,7 +3,7 @@
 
 // ---------- Settings: change these numbers and see what happens! ----------
 
-const TOP_SPEED = 55.56;       // metres per second (41.7 is about 150 km/h)
+const TOP_SPEED = 55.56;      // metres per second (55.56 is about 200 km/h)
 const OFF_ROAD_SPEED = 9;     // top speed on grass
 const REVERSE_SPEED = 8;
 const ACCELERATION = 11;
@@ -98,6 +98,11 @@ let keys = {};
 window.addEventListener("keydown", function (event) {
   // Leave browser shortcuts such as Cmd+R alone.
   if (event.metaKey || event.ctrlKey || event.altKey) return;
+  if (event.code === "Escape") {
+    if (!event.repeat) toggleMenu();
+    return;
+  }
+  if (menuOpen) return; // The menu's buttons use the keyboard while it's open.
   startSound();
   keys[event.code] = true;
   if (event.code.startsWith("Arrow") || event.code === "Space") {
@@ -480,9 +485,10 @@ function drawMiniMap() {
 let lastTime = performance.now();
 
 function loop(now) {
-  const time = Math.min((now - lastTime) / 1000, 0.05);
+  // Keep the time between 0 and 0.05 seconds, so the car never jumps after a pause.
+  const time = Math.max(0, Math.min((now - lastTime) / 1000, 0.05));
   lastTime = now;
-  update(time);
+  if (!menuOpen) update(time);
   draw();
   drawMiniMap();
   requestAnimationFrame(loop);

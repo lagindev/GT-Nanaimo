@@ -14,14 +14,42 @@
   <div id="street"></div>
   <div id="speed"></div>
   <canvas id="minimap"></canvas>
-  <div id="help">Arrow keys or WASD to drive · Space to brake · R to restart · M to mute</div>
+  <button id="menu-button">Arrow keys to drive · Esc for menu</button>
+
+  <!-- The pause menu. It's hidden until menu.js shows it. -->
+  <div id="menu" role="dialog" aria-label="Game menu" hidden>
+    <div id="menu-main" class="menu-page">
+      <h1>GT Nanaimo</h1>
+      <button id="resume">Resume</button>
+      <button id="save">Save game</button>
+      <button id="load">Load game</button>
+      <button id="controls">Controls</button>
+      <p id="menu-message" role="status"></p>
+    </div>
+
+    <div id="menu-controls" class="menu-page" hidden>
+      <h1>Controls</h1>
+      <table>
+        <tr><th>Drive forward</th><td><kbd>↑</kbd> or <kbd>W</kbd></td></tr>
+        <tr><th>Brake, then reverse</th><td><kbd>↓</kbd> or <kbd>S</kbd></td></tr>
+        <tr><th>Steer left</th><td><kbd>←</kbd> or <kbd>A</kbd></td></tr>
+        <tr><th>Steer right</th><td><kbd>→</kbd> or <kbd>D</kbd></td></tr>
+        <tr><th>Brake</th><td><kbd>Space</kbd></td></tr>
+        <tr><th>Back to the Bastion</th><td><kbd>R</kbd></td></tr>
+        <tr><th>Mute or unmute</th><td><kbd>M</kbd></td></tr>
+        <tr><th>Open or close the menu</th><td><kbd>Esc</kbd></td></tr>
+      </table>
+      <button id="back">Back</button>
+    </div>
+  </div>
 
   <!-- The map is free to use as long as we give credit, so keep this link. -->
   <a id="credit" href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a>
 
-  <!-- map.js must come first, because game.js uses the map and the sounds. -->
+  <!-- map.js must come first, because game.js uses all the others. -->
   <script src="map.js"></script>
   <script src="sound.js"></script>
+  <script src="menu.js"></script>
   <script src="game.js"></script>
 </body>
 </html>
