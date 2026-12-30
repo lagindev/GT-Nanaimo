@@ -6,6 +6,7 @@
 const VOLUME = 0.5;           // 0 is silent and 1 is loudest
 const ENGINE_PITCH = 35;      // a lower number makes a deeper engine
 const GEARS = 5;
+const HONK_VOLUME = 0.25;
 const SHUT_OFF_TIME = 1.5;    // seconds of sitting still before the engine turns off
 const STARTER_TIME = 0.6;     // how long the "ruh-ruh-ruh" lasts, in seconds
 
@@ -223,6 +224,31 @@ function playCrash(speed) {
   if (speed < 2) return;
   const loudness = Math.min(speed / 20, 1);
   playBurst("lowpass", 1200, 80, 0.3 + loudness * 1.2, 0.3 + loudness * 0.4);
+}
+
+// A horn is two notes played together. Trucks have a deeper horn than cars.
+function playHonk(isTruck, loudness) {
+  if (!audio || loudness <= 0) return;
+  const start = audio.currentTime + 0.15; // just after the crash
+  const end = start + (isTruck ? 0.7 : 0.4);
+  const filter = audio.createBiquadFilter();
+  const volume = audio.createGain();
+  filter.type = "lowpass";
+  filter.frequency.value = isTruck ? 900 : 1800;
+  volume.gain.setValueAtTime(0, start);
+  volume.gain.linearRampToValueAtTime(HONK_VOLUME * loudness, start + 0.02);
+  volume.gain.setValueAtTime(HONK_VOLUME * loudness, end - 0.06);
+  volume.gain.linearRampToValueAtTime(0, end);
+  filter.connect(volume);
+  volume.connect(mainVolume);
+  for (const note of isTruck ? [185, 233] : [415, 523]) {
+    const horn = audio.createOscillator();
+    horn.type = "sawtooth";
+    horn.frequency.value = note;
+    horn.connect(filter);
+    horn.start(start);
+    horn.stop(end);
+  }
 }
 
 function playSplash() {

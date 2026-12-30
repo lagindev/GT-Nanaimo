@@ -128,6 +128,7 @@ function putCar(place) {
   car.angle = place.angle;
   car.speed = 0;
   updateNear();
+  resetTraffic();
 }
 
 // ---------- Questions about the map ----------
@@ -263,7 +264,13 @@ function update(time) {
   car.x += Math.cos(car.angle) * car.speed * time;
   car.y += Math.sin(car.angle) * car.speed * time;
 
-  if (hasCrashed()) {
+  const hitVehicle = findHitVehicle();
+  if (hitVehicle) {
+    hitVehicle.stunned = 2;
+    honk(hitVehicle);
+  }
+
+  if (hasCrashed() || hitVehicle) {
     playCrash(Math.abs(car.speed));
     // Go back to where we were and bounce a little.
     car.x = before.x;
@@ -344,7 +351,7 @@ function draw() {
   stroke(near.paths, "#d3c9b0", 1.5);
   stroke(near.rails, "#5d4a3c", 1.5);
 
-  // Roads: a light edge first, then the pavement, then a yellow line.
+  // Roads: a light edge first, then the pavement, then the painted lines.
   const roads = visible(near.roads);
   for (const road of roads) {
     pen.strokeStyle = "#cfcfc8";
@@ -355,13 +362,19 @@ function draw() {
   stroke(roads, "#50555a");
   pen.setLineDash([3, 4]);
   pen.lineCap = "butt";
-  stroke(roads.filter(function (road) { return road.w >= 9; }), "#e5c14b", 0.25);
+  // Yellow lines separate traffic going opposite ways. White lines separate lanes going the same way.
+  stroke(roads.filter(function (road) { return road.w >= 9 && !road.one; }), "#e5c14b", 0.25);
+  stroke(roads.filter(function (road) { return road.one && road.lanes === 2; }), "#e8ecee", 0.2);
   pen.setLineDash([]);
 
+  drawStopLines();
+  drawTraffic();
   drawCar();
 
   fill(near.buildings, "#b9826a");
   stroke(near.buildings, "#7d5443", 0.5);
+
+  drawLights();
 
   // Names of buildings and parks.
   pen.font = "bold 2.2px system-ui, sans-serif";
@@ -488,7 +501,11 @@ function loop(now) {
   // Keep the time between 0 and 0.05 seconds, so the car never jumps after a pause.
   const time = Math.max(0, Math.min((now - lastTime) / 1000, 0.05));
   lastTime = now;
-  if (!menuOpen) update(time);
+  if (!menuOpen) {
+    update(time);
+    updateLights(time);
+    updateTraffic(time);
+  }
   draw();
   drawMiniMap();
   requestAnimationFrame(loop);
