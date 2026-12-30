@@ -3,7 +3,7 @@
 
 // ---------- Settings: change these numbers and see what happens! ----------
 
-const TOP_SPEED = 41.7;       // metres per second (41.7 is about 150 km/h)
+const TOP_SPEED = 55.56;       // metres per second (41.7 is about 150 km/h)
 const OFF_ROAD_SPEED = 9;     // top speed on grass
 const REVERSE_SPEED = 8;
 const ACCELERATION = 11;
