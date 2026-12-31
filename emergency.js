@@ -53,6 +53,11 @@ function makeResponder(road) {
   const type = RESPONDER_TYPES[Math.floor(Math.random() * RESPONDER_TYPES.length)];
   const vehicle = {
     type: type,
+    isTruck: type.name !== "police", // ambulances and fire trucks have a deep horn
+    hornPitch: 1,
+    bumped: 0, // counts down after the player bumps into it
+    calm: 0, // no new police chase until this counts down to 0
+    trail: null, // chase.js uses this during a police chase
     length: type.length,
     width: type.width,
     usesMiddle: true, // drive down the middle of the road, between the stopped cars
@@ -135,6 +140,7 @@ function placeOnRoute(other) {
 // How much space is there before the first responder reaches this vehicle?
 // The answer is Infinity if the vehicle isn't in the way.
 function spaceBeforeResponderHits(other) {
+  if (responder.trail) return Infinity; // It isn't following a route during a chase.
   const place = placeOnRoute(other);
   if (!place || place.ahead <= 0) return Infinity;
   const cos = Math.abs(Math.cos(other.angle - place.angle));
@@ -188,6 +194,14 @@ function findBestGap(road) {
 // ---------- Driving the first responder ----------
 
 function driveResponder(time) {
+  responder.honkWait = Math.max(0, responder.honkWait - time);
+  responder.calm = Math.max(0, responder.calm - time);
+  if (responder.trail) {
+    driveChase(time);
+    return;
+  }
+  responder.bumped = Math.max(0, responder.bumped - time);
+
   const path = responder.path;
   let i = 0;
   while (i < path.length - 2 && path[i + 1].at < responder.along) i++;
@@ -209,7 +223,7 @@ function driveResponder(time) {
   const shift = findBestGap(path[i].step.road);
   const shiftSpeed = Math.max(1.2, Math.min(5, responder.speed * 0.4));
   responder.shift = moveToward(responder.shift, shift, shiftSpeed * time);
-  if (splashTime <= 0) {
+  if (splashTime <= 0 && responder.bumped <= 0) {
     speed = Math.min(speed, Math.sqrt(2 * slowing * spaceBeforeResponderHits(car)));
   }
 
@@ -246,13 +260,21 @@ function driveResponder(time) {
   }
   responder.speed = moveToward(responder.speed, speed, (speed < responder.speed ? 14 : 10) * time);
 
-  // Move, but never into the player.
+  // Move, but never through the player.
   const { x, y, angle, frontX, frontY, along } = responder;
   responder.along += responder.speed * time;
   planAhead(responder);
   placeVehicle(responder);
   if (splashTime <= 0 && vehiclesTouch(responder, car)) {
-    Object.assign(responder, { x, y, angle, frontX, frontY, along, speed: 0 });
+    honk(responder);
+    const isPolice = responder.type.name === "police";
+    if (isPolice && Math.abs(car.speed) > 1) startChase();
+    // Ambulances and fire trucks push the player aside. If there's no room, they go around.
+    if (isPolice || !shovePlayer()) {
+      Object.assign(responder, { x, y, angle, frontX, frontY, along, speed: 0 });
+      responder.goAround = 8;
+      responder.pushing = 8;
+    }
   }
 }
 
@@ -307,11 +329,12 @@ function updateResponder(time) {
     driveResponder(time);
     // After a while, let the siren fade away once it's off the screen.
     responder.age += time;
-    if (responder.age > LONGEST_TRIP && distanceOffScreen(responder.x, responder.y) > 10) {
+    if (!isChasing() && responder.age > LONGEST_TRIP && distanceOffScreen(responder.x, responder.y) > 10) {
       responder.fade -= time / 3;
     }
-    const finished = responder.fade <= 0 || (responder.ending && responder.along >= responder.planned);
-    if (finished || distanceOffScreen(responder.x, responder.y) > SIREN_FADE + 20) {
+    const finished = responder.fade <= 0 || (!responder.trail && responder.ending && responder.along >= responder.planned);
+    const tooFar = !isChasing() && distanceOffScreen(responder.x, responder.y) > SIREN_FADE + 20;
+    if (finished || tooFar) {
       responder = null;
     }
   }
@@ -328,6 +351,7 @@ function updateResponder(time) {
   } else {
     updateSiren(null, 0, 1);
   }
+  showChase();
 }
 
 // ---------- Drawing ----------

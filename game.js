@@ -195,14 +195,14 @@ function isWater(x, y) {
   return !isInsideAny(near.land, x, y) || isInsideAny(near.water, x, y);
 }
 
-// Is any part of the car touching a building or the edge of the map?
-function hasCrashed() {
-  const cos = Math.cos(car.angle);
-  const sin = Math.sin(car.angle);
+// Is any part of this vehicle touching a building or the edge of the map?
+function hasCrashed(vehicle) {
+  const cos = Math.cos(vehicle.angle);
+  const sin = Math.sin(vehicle.angle);
   for (const along of [-0.5, 0, 0.5]) {
     for (const across of [-0.5, 0.5]) {
-      const x = car.x + cos * along * car.length - sin * across * car.width;
-      const y = car.y + sin * along * car.length + cos * across * car.width;
+      const x = vehicle.x + cos * along * vehicle.length - sin * across * vehicle.width;
+      const y = vehicle.y + sin * along * vehicle.length + cos * across * vehicle.width;
       if (x < MAP.bounds.minX || x > MAP.bounds.maxX) return true;
       if (y < MAP.bounds.minY || y > MAP.bounds.maxY) return true;
       if (isInsideAny(near.buildings, x, y)) return true;
@@ -265,12 +265,14 @@ function update(time) {
   car.y += Math.sin(car.angle) * car.speed * time;
 
   const hitVehicle = findHitVehicle();
-  if (hitVehicle) {
+  if (hitVehicle && hitVehicle === responder) {
+    bumpResponder();
+  } else if (hitVehicle) {
     hitVehicle.stunned = 2;
     honk(hitVehicle);
   }
 
-  if (hasCrashed() || hitVehicle) {
+  if (hasCrashed(car) || hitVehicle) {
     playCrash(Math.abs(car.speed));
     // Go back to where we were and bounce a little.
     car.x = before.x;

@@ -14,6 +14,7 @@ canvas {
 /* The boxes on top of the game share this look. */
 #street,
 #speed,
+#chase,
 #menu-button {
   position: fixed;
   padding: 8px 16px;
@@ -36,6 +37,17 @@ canvas {
   bottom: 16px;
   left: 16px;
   font-size: 24px;
+}
+
+/* The countdown during a police chase. */
+#chase {
+  top: 72px;
+  left: 50%;
+  transform: translateX(-50%);
+  background-color: #b3201d;
+  font-size: 20px;
+  font-weight: bold;
+  white-space: nowrap;
 }
 
 #menu-button {
