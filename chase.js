@@ -13,9 +13,9 @@ const CARS_PER_STAR = 3;      // how many cars you can ram before you earn a sta
 const RAM_SPEED = 3;          // bumps slower than this don't count (3 is about 11 km/h)
 const RAM_MEMORY = 60;        // seconds of careful driving before your rammed cars are forgotten
 const BACKUP_DELAY = 2;       // seconds before another police car sets out
-const BUSTED_DISTANCE = 12;   // the police can catch you from this close, in metres
+const BUSTED_DISTANCE = 10;   // the police can catch you from this close, in metres
 const BUSTED_SPEED = 3;       // if you're slower than this (3 is about 11 km/h), they can catch you
-const BUSTED_AFTER = 2;       // how many seconds you can be that slow before you're busted
+const BUSTED_AFTER = 1;       // how many seconds you can be that slow before you're busted
 const BUSTED_SCREEN_TIME = 4; // how long the "BUSTED!" screen stays up
 
 const chaseBox = document.getElementById("chase");
