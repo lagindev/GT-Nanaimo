@@ -464,7 +464,7 @@ function drawBusted() {
   pen.fillText("BUSTED!", canvas.width / 2, canvas.height / 2 - 20);
   pen.fillStyle = "white";
   pen.font = "24px system-ui, sans-serif";
-  pen.fillText("The police are taking you to the station.", canvas.width / 2, canvas.height / 2 + 32);
+  pen.fillText("Save it for the station, let's go!", canvas.width / 2, canvas.height / 2 + 32);
 }
 
 function drawCar() {
