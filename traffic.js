@@ -203,6 +203,7 @@ function tryToAddVehicle() {
     lookAhead: 80, // how many metres of road to plan in advance
     shift: 0, // how far it has pulled over, to the right of its lane
     honkWait: 0,
+    ramWait: 0, // counts down after the player rams it
     hornPitch: 0.88 + Math.random() * 0.24, // so every horn sounds a little different
     braking: false,
     ending: false,
@@ -236,7 +237,8 @@ function resetTraffic() {
     return Math.hypot(vehicle.x - car.x, vehicle.y - car.y) > 15 && distanceOffScreen(vehicle.x, vehicle.y) < 60;
   });
   fillView = traffic.length === 0;
-  responder = null;
+  responders = [];
+  stopChase();
 }
 
 // ---------- Not hitting things ----------
@@ -263,8 +265,7 @@ function vehiclesTouch(a, b) {
 
 // Which vehicle has the player hit? The answer is undefined if there isn't one.
 function findHitVehicle() {
-  if (responder && vehiclesTouch(responder, car)) return responder;
-  return traffic.find(function (vehicle) {
+  return responders.concat(traffic).find(function (vehicle) {
     return vehiclesTouch(vehicle, car);
   });
 }
@@ -494,6 +495,7 @@ function driveVehicle(vehicle, time) {
   speed = makeWay(vehicle, speed, time);
 
   vehicle.honkWait = Math.max(0, vehicle.honkWait - time);
+  vehicle.ramWait = Math.max(0, vehicle.ramWait - time);
 
   // Sit still for a moment after being hit.
   if (vehicle.stunned > 0) {

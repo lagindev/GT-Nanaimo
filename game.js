@@ -14,8 +14,9 @@ const CAR_COLOR = "#e0312f";
 const MINI_SIZE = 220;        // how many pixels wide the mini-map is
 const MINI_RANGE = 2000;      // how many metres of the city it shows
 
-// The game starts on Front Street, beside the Bastion.
-const START = { x: 288, y: 37, angle: 1.22 };
+// The game starts on Prideaux Street, in front of the police station.
+const START = { x: -292.9, y: 326.2, angle: 1.004 };
+const POLICE_STATION = "Nanaimo RCMP"; // the building that gets a police badge
 
 // ---------- Setup ----------
 
@@ -228,6 +229,15 @@ function update(time) {
     return;
   }
 
+  // After the "BUSTED!" screen, start again at the police station.
+  if (bustedTime > 0) {
+    bustedTime -= time;
+    updateSound(0, false, false, false);
+    speedBox.textContent = "0 km/h";
+    if (bustedTime <= 0) putCar(START);
+    return;
+  }
+
   // Update the nearby list after every 100 metres of driving.
   if (Math.hypot(car.x - listX, car.y - listY) > 100) {
     updateNear();
@@ -265,10 +275,11 @@ function update(time) {
   car.y += Math.sin(car.angle) * car.speed * time;
 
   const hitVehicle = findHitVehicle();
-  if (hitVehicle && hitVehicle === responder) {
-    bumpResponder();
+  if (responders.includes(hitVehicle)) {
+    bumpResponder(hitVehicle);
   } else if (hitVehicle) {
     hitVehicle.stunned = 2;
+    ramVehicle(hitVehicle);
     honk(hitVehicle);
   }
 
@@ -371,7 +382,7 @@ function draw() {
 
   drawStopLines();
   drawTraffic();
-  drawResponder();
+  responders.forEach(drawResponder);
   drawCar();
 
   fill(near.buildings, "#b9826a");
@@ -385,6 +396,7 @@ function draw() {
   pen.lineWidth = 0.6;
   pen.strokeStyle = "#1f2d28";
   pen.fillStyle = "white";
+  const stations = [];
   for (const place of visible(near.buildings.concat(near.parks))) {
     if (place.name) {
       const x = (place.left + place.right) / 2;
@@ -392,6 +404,12 @@ function draw() {
       pen.strokeText(place.name, x, y);
       pen.fillText(place.name, x, y);
     }
+    if (place.name === POLICE_STATION) stations.push(place);
+  }
+
+  // The badge goes just above the police station's name.
+  for (const station of stations) {
+    drawBadge((station.left + station.right) / 2, (station.top + station.bottom) / 2 - 9, 5.5);
   }
 
   if (splashTime > 0) {
@@ -399,6 +417,54 @@ function draw() {
     pen.font = "bold 64px system-ui, sans-serif";
     pen.fillText("SPLASH!", 0, -40);
   }
+  if (bustedTime > 0) drawBusted();
+}
+
+// A police badge: a gold star with a ball on each point, and a blue circle in the middle.
+function drawBadge(x, y, size) {
+  pen.save();
+  pen.translate(x, y);
+  pen.fillStyle = "#e5b93c";
+  pen.strokeStyle = "#1f2d28";
+  pen.lineWidth = size * 0.12;
+  pen.beginPath();
+  for (let i = 0; i < 14; i++) {
+    const reach = i % 2 === 0 ? size : size * 0.55; // out to a point, then back in
+    const angle = (i / 14) * Math.PI * 2 - Math.PI / 2;
+    pen.lineTo(Math.cos(angle) * reach, Math.sin(angle) * reach);
+  }
+  pen.closePath();
+  pen.stroke();
+  pen.fill();
+  for (let i = 0; i < 7; i++) {
+    const angle = (i / 7) * Math.PI * 2 - Math.PI / 2;
+    pen.beginPath();
+    pen.arc(Math.cos(angle) * size, Math.sin(angle) * size, size * 0.13, 0, Math.PI * 2);
+    pen.fill();
+  }
+  pen.beginPath();
+  pen.arc(0, 0, size * 0.42, 0, Math.PI * 2);
+  pen.fillStyle = "#1f3f7a";
+  pen.fill();
+  pen.fillStyle = "white";
+  pen.font = "bold " + size * 0.26 + "px system-ui, sans-serif";
+  pen.textAlign = "center";
+  pen.textBaseline = "middle";
+  pen.fillText("RCMP", 0, 0);
+  pen.restore();
+}
+
+function drawBusted() {
+  pen.setTransform(1, 0, 0, 1, 0, 0);
+  pen.fillStyle = "rgba(10, 16, 20, 0.7)";
+  pen.fillRect(0, 0, canvas.width, canvas.height);
+  pen.textAlign = "center";
+  pen.fillStyle = "#ff4b3e";
+  pen.font = "bold 96px system-ui, sans-serif";
+  pen.fillText("BUSTED!", canvas.width / 2, canvas.height / 2 - 20);
+  pen.fillStyle = "white";
+  pen.font = "24px system-ui, sans-serif";
+  pen.fillText("The police are taking you to the station.", canvas.width / 2, canvas.height / 2 + 32);
 }
 
 function drawCar() {
