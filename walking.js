@@ -5,7 +5,9 @@
 
 const WALK_SPEED = 3;         // metres per second
 const RUN_SPEED = 6.5;        // your speed while holding Shift (OFFICER_SPEED is in officers.js)
-const EXIT_SPEED = 2;         // you can only get out when you're slower than this
+const EXIT_SPEED = 6;         // you can only get out when you're slower than this (6 is about 22 km/h)
+const HEAD_START = 1.5;       // seconds after getting out when officers can't grab you
+const HEAD_START_WAIT = 10;   // seconds before you can have another head start
 const ENTER_SPEED = 4;        // you can only get into vehicles slower than this
 const ENTER_DISTANCE = 3;     // how close you must be to get in, in metres
 const SHIRT_COLOR = "#ffd23c";
@@ -16,6 +18,9 @@ const hintBox = document.getElementById("hint");
 
 let parked = [];              // vehicles you've driven and left behind
 let lastCar = null;           // the vehicle you got out of most recently (the mini-map shows it)
+
+let headStart = 0;            // counts down after you get out
+let nextHeadStartIn = 0;
 
 // ---------- Moving on foot ----------
 
@@ -145,6 +150,10 @@ function getOut() {
   player.braking = false;
   parked.push(player);
   lastCar = player;
+  if (nextHeadStartIn <= 0) {
+    headStart = HEAD_START;
+    nextHeadStartIn = HEAD_START_WAIT; // so you can't hop in and out to stay safe forever
+  }
   player = makePerson(door.x, door.y, player.angle - Math.PI / 2);
   playDoor();
 }
@@ -190,7 +199,9 @@ function startOver(place) {
 }
 
 // Forget vehicles that are far away, but always keep the red car and the last one you drove.
-function updateParked() {
+function updateParked(time) {
+  headStart = Math.max(0, headStart - time);
+  nextHeadStartIn = Math.max(0, nextHeadStartIn - time);
   parked = parked.filter(function (vehicle) {
     return vehicle === redCar || vehicle === lastCar || distanceOffScreen(vehicle.x, vehicle.y) < 150;
   });
@@ -198,10 +209,16 @@ function updateParked() {
 }
 
 function showHint() {
-  const ride = player.onFoot && bustedTime <= 0 ? findRide() : null;
-  hintBox.hidden = ride === null;
-  if (ride === null) return;
-  hintBox.textContent = isPoliceCar(ride) ? "Press E to take the police car (5 stars!)" : "Press E to get in";
+  const ride = player.onFoot ? findRide() : null;
+  let hint = "";
+  if (ride) {
+    hint = isPoliceCar(ride) ? "Press E to take the police car (5 stars!)" : "Press E to get in";
+  } else if (caughtTime > 0) {
+    // The player has stopped too close to the police.
+    hint = player.onFoot ? "You're about to be busted! Run!" : "You're about to be busted! Drive away, or press E and run!";
+  }
+  hintBox.hidden = hint === "" || bustedTime > 0;
+  hintBox.textContent = hint;
 }
 
 // ---------- Traffic going around the vehicles you leave on the road ----------

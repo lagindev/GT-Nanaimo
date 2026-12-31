@@ -15,7 +15,7 @@ const RAM_MEMORY = 60;        // seconds of careful driving before your rammed c
 const BACKUP_DELAY = 2;       // seconds before another police car sets out
 const BUSTED_DISTANCE = 10;   // the police can catch you from this close, in metres
 const BUSTED_SPEED = 3;       // if you're slower than this (3 is about 11 km/h), they can catch you
-const BUSTED_AFTER = 1;       // how many seconds you can be that slow before you're busted
+const BUSTED_AFTER = 2.5;     // how many seconds you can be that slow before you're busted
 const BUSTED_SCREEN_TIME = 4; // how long the "BUSTED!" screen stays up
 
 const chaseBox = document.getElementById("chase");
@@ -28,7 +28,8 @@ let nextStarIn = 0;     // so one long scrape doesn't earn lots of stars
 let calmTime = 0;       // after a chase, the police leave you alone for a few seconds
 let carsRammed = 0;     // cars rammed since your last star
 let sinceLastRam = 0;   // seconds since you last rammed a car
-let caughtTime = 0;     // how long the player has been stopped beside the police
+let caughtTime = 0;     // how long the player has been stopped near the police
+let grabTime = 0;       // how long an officer has been close enough to grab the player
 let bustedTime = 0;     // counts down while the "BUSTED!" screen is up
 
 function isChasing() {
@@ -121,6 +122,7 @@ function stopChase() {
   calmTime = 0;
   carsRammed = 0;
   caughtTime = 0;
+  grabTime = 0;
   bustedTime = 0;
 }
 
@@ -517,20 +519,20 @@ function updateChase(time) {
   showChase();
 }
 
-// Has the player been stopped beside a police car for too long?
+// Have the police caught the player?
 function checkBusted(time) {
-  if (player.onFoot) {
-    // On foot, an officer has to run up and grab you.
-    caughtTime = officerIsWithin(GRAB_DISTANCE) ? caughtTime + time : 0;
-    if (caughtTime > GRAB_TIME) getBusted();
-    return;
-  }
-  const isClose = officerIsWithin(4) || responders.some(function (police) {
+  // Staying still near the police gets you busted, in a vehicle or on foot.
+  const isClose = officers.some((officer) => Math.hypot(player.x - officer.x, player.y - officer.y) < BUSTED_DISTANCE) || responders.some(function (police) {
     return isChaser(police) && !police.empty && police.stunned <= 0 && Math.hypot(player.x - police.x, player.y - police.y) < BUSTED_DISTANCE;
   });
   const canCatch = isClose && splashTime <= 0 && Math.abs(player.speed) < BUSTED_SPEED;
   caughtTime = canCatch ? caughtTime + time : 0;
-  if (caughtTime > BUSTED_AFTER) getBusted();
+
+  // On foot, an officer can also run up and grab you.
+  const canGrab = player.onFoot && headStart <= 0 && officerIsWithin(GRAB_DISTANCE);
+  grabTime = canGrab ? grabTime + time : 0;
+
+  if (caughtTime > BUSTED_AFTER || grabTime > GRAB_TIME) getBusted();
 }
 
 function getBusted() {

@@ -5,6 +5,7 @@
 
 const OFFICER_SPEED = 7;      // metres per second (your RUN_SPEED is in walking.js)
 const GET_OUT_DISTANCE = 18;  // officers get out when they're this close to you, in metres
+const GET_OUT_TIME = 1.5;     // seconds it takes an officer to get out and start running
 const GRAB_DISTANCE = 1.4;    // how close an officer must be to grab you
 const GRAB_TIME = 0.3;        // how many seconds they must stay that close
 const LOST_TIME = 10;         // a police car that's this many seconds out of view is replaced
@@ -29,7 +30,7 @@ function addOfficer(cruiser, door) {
   officer.trail = cruiser.trail ? cruiser.trail.slice() : [{ x: player.x, y: player.y }];
   officer.wayBack = []; // where they've been, so they can find their car again
   officer.stuck = 0;
-  officer.stunned = 0.5; // it takes a moment to get out
+  officer.stunned = GET_OUT_TIME;
   officers.push(officer);
 }
 
@@ -129,12 +130,14 @@ function updateOfficers(time) {
     if (wantsOut(cruiser) && Math.abs(cruiser.speed) < 1 && cruiser.stunned <= 0) letOfficerOut(cruiser);
   }
 
+  // Officers only go back to their cars once you drive off.
+  const drivingOff = !player.onFoot && Math.abs(player.speed) > BUSTED_SPEED;
   for (const officer of officers) {
     if (officer.cruiser && !responders.includes(officer.cruiser)) officer.cruiser = null;
     officer.stunned = Math.max(0, officer.stunned - time);
     officer.speed = 0;
     if (officer.stunned > 0) continue;
-    if (isChasing() && player.onFoot) runAfterPlayer(officer, time);
+    if (isChasing() && !drivingOff) runAfterPlayer(officer, time);
     else if (officer.cruiser) runToCruiser(officer, time);
     else if (isChasing()) runAfterPlayer(officer, time); // Their car is gone, so they run after you anyway.
     else walkAway(officer, time);

@@ -608,7 +608,7 @@ function loop(now) {
     updateLights(time);
     updateResponder(time);
     updateTraffic(time);
-    updateParked();
+    updateParked(time);
   }
   draw();
   drawMiniMap();
