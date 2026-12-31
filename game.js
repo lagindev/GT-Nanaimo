@@ -9,7 +9,10 @@ const REVERSE_SPEED = 8;
 const ACCELERATION = 11;
 const BRAKING = 26;
 const TURNING = 2.6;          // how sharply the car steers
-const ZOOM = 7;               // how many pixels wide one metre is
+const ZOOM_SLOW = 10;         // how many pixels wide one metre is when you drive slowly (bigger is closer)
+const ZOOM_FAST = 7;          // the same, but at top speed
+const ZOOM_SPEED = 27.78;     // the view starts to widen above this speed (27.78 is 100 km/h)
+const ZOOM_GLIDE = 1.5;       // how quickly the view changes (bigger is quicker)
 const CAR_COLOR = "#e0312f";
 const MINI_SIZE = 220;        // how many pixels wide the mini-map is
 const MINI_RANGE = 2000;      // how many metres of the city it shows
@@ -30,6 +33,11 @@ const car = { x: START.x, y: START.y, angle: START.angle, speed: 0, length: 4.6,
 // The last safe place on a road. The car returns here if it falls in the water.
 let safe = { x: START.x, y: START.y, angle: START.angle };
 let splashTime = 0;
+
+// The zoom changes with your speed. Traffic and the nearby list always use the widest view,
+// so nothing pops into sight when the view gets wider.
+let zoom = ZOOM_SLOW;
+const WIDEST_ZOOM = Math.min(ZOOM_SLOW, ZOOM_FAST);
 
 // Make the canvas fill the window.
 function resize() {
@@ -76,7 +84,7 @@ let listY;
 
 function updateNear() {
   // Reach a bit past the edge of the screen, so nothing pops into view.
-  const reach = Math.max(canvas.width, canvas.height) / 2 / ZOOM + 120;
+  const reach = Math.max(canvas.width, canvas.height) / 2 / WIDEST_ZOOM + 120;
   for (const name in MAP) {
     if (name !== "bounds") {
       near[name] = MAP[name].filter(function (shape) {
@@ -220,8 +228,19 @@ function moveToward(value, target, amount) {
   return Math.max(value - amount, target);
 }
 
+// Close in at slow speeds, and further out as you go faster.
+function updateZoom(time) {
+  // 0 means slow, 1 means top speed, and 0.5 is halfway between.
+  const howFast = Math.max(0, Math.min(1, (Math.abs(car.speed) - ZOOM_SPEED) / (TOP_SPEED - ZOOM_SPEED)));
+  const target = ZOOM_SLOW + (ZOOM_FAST - ZOOM_SLOW) * howFast;
+  // Glide toward the target, so the view doesn't jump when you crash.
+  zoom += (target - zoom) * (1 - Math.exp(-ZOOM_GLIDE * time));
+}
+
 // "time" is how many seconds have passed since the last picture.
 function update(time) {
+  updateZoom(time);
+
   if (splashTime > 0) {
     splashTime -= time;
     updateSound(0, false, false, false);
@@ -320,8 +339,8 @@ function trace(shape, closed) {
 
 function draw() {
   // How much of the map fits on the screen, in metres from the car?
-  const halfWidth = canvas.width / 2 / ZOOM;
-  const halfHeight = canvas.height / 2 / ZOOM;
+  const halfWidth = canvas.width / 2 / zoom;
+  const halfHeight = canvas.height / 2 / zoom;
 
   function visible(shapes) {
     return shapes.filter(function (s) {
@@ -351,7 +370,7 @@ function draw() {
   pen.fillRect(0, 0, canvas.width, canvas.height);
 
   // Move the map so the car is in the middle of the screen.
-  pen.setTransform(ZOOM, 0, 0, ZOOM, canvas.width / 2 - car.x * ZOOM, canvas.height / 2 - car.y * ZOOM);
+  pen.setTransform(zoom, 0, 0, zoom, canvas.width / 2 - car.x * zoom, canvas.height / 2 - car.y * zoom);
   pen.lineCap = "round";
   pen.lineJoin = "round";
 

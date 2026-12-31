@@ -170,10 +170,10 @@ function placeVehicle(vehicle) {
 let traffic = [];
 let fillView = true; // At the start, vehicles may appear on the screen too.
 
-// How far is this place past the edge of the screen? The answer is 0 if it's on the screen.
+// How far is this place past the edge of the widest view? The answer is 0 if it's inside.
 function distanceOffScreen(x, y) {
-  const pastX = Math.abs(x - car.x) - canvas.width / 2 / ZOOM;
-  const pastY = Math.abs(y - car.y) - canvas.height / 2 / ZOOM;
+  const pastX = Math.abs(x - car.x) - canvas.width / 2 / WIDEST_ZOOM;
+  const pastY = Math.abs(y - car.y) - canvas.height / 2 / WIDEST_ZOOM;
   return Math.max(0, pastX, pastY);
 }
 

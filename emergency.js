@@ -22,7 +22,7 @@ let nextResponderIn = RESPONDER_EVERY;
 
 // Look for a good route that starts off the screen and drives through the view.
 function sendResponder() {
-  const reach = canvas.width / 2 / ZOOM + SIREN_FADE;
+  const reach = canvas.width / 2 / WIDEST_ZOOM + SIREN_FADE;
   const roads = MAP.roads.filter(function (road) {
     return road.kmh && road.w >= 9 && road.right > car.x - reach && road.left < car.x + reach &&
       road.bottom > car.y - reach && road.top < car.y + reach;
