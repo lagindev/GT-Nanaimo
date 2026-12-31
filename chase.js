@@ -7,12 +7,19 @@ const CHASE_TIME = 30;        // how many seconds the police chase you
 const CHASE_SPEED = 58;       // metres per second (your own top speed is TOP_SPEED in game.js)
 const CHASE_OFF_ROAD = 11;    // how fast the police car goes on grass
 const CHASE_GAP = 8;          // how close it gets, in metres (from the middle of each car)
-const MAX_WANTED = 5;         // the most stars you can get (each star is one police car)
+const CARS_AT_EACH_STAR = [1, 3, 5, 6, 8]; // police cars after you at 1 star, 2 stars, 3 stars...
+const MAX_WANTED = CARS_AT_EACH_STAR.length; // the most stars you can get (one for each number above)
 const STAR_SPEED = 5;         // how fast you must hit a police car to earn another star (5 is 18 km/h)
 const CARS_PER_STAR = 3;      // how many cars you can ram before you earn a star
 const RAM_SPEED = 3;          // bumps slower than this don't count (3 is about 11 km/h)
 const RAM_MEMORY = 60;        // seconds of careful driving before your rammed cars are forgotten
 const BACKUP_DELAY = 2;       // seconds before another police car sets out
+const SHORTCUT_CHANCE = 0.5;  // how often a police car tries another way to you (0 is never, 1 is always)
+const SHORTCUT_TIME = 8;      // the most seconds a shortcut can take
+const CARELESS_CHANCE = 0.4;  // how often the driver stops watching for traffic (0 is never, 1 is always)
+const CARELESS_TIME = 2.5;    // how many seconds that lasts
+const CHASE_WOBBLE = 0.15;    // how much police cars weave from side to side (0 is not at all)
+const CRASH_TIME = 2;         // seconds a police car is stopped after it crashes into traffic
 const BUSTED_DISTANCE = 10;   // the police can catch you from this close, in metres
 const BUSTED_SPEED = 3;       // if you're slower than this (3 is about 11 km/h), they can catch you
 const BUSTED_AFTER = 2.5;     // how many seconds you can be that slow before you're busted
@@ -20,7 +27,7 @@ const BUSTED_SCREEN_TIME = 4; // how long the "BUSTED!" screen stays up
 
 const chaseBox = document.getElementById("chase");
 
-let wantedLevel = 0;    // how many stars you have, and how many police cars are after you
+let wantedLevel = 0;    // how many stars you have
 let chaseTime = 0;      // seconds left in the chase
 let backupsToSend = 0;  // police cars that haven't arrived yet
 let nextBackupIn = 0;
@@ -79,17 +86,23 @@ function ramVehicle(vehicle) {
 function startChase(police) {
   if (isChasing() || calmTime > 0) return;
   wantedLevel = 0;
-  backupsToSend = -1; // The first star is for the police car you bumped, so it needs no backup.
+  backupsToSend = -1; // The police car you bumped is already here, so call one less.
   addStar();
   joinChase(police, [{ x: player.x, y: player.y }]);
   police.stunned = 1; // a short head start for the player
 }
 
-// Each new star calls one more police car, and starts the countdown again.
+// How many police cars should be after you with this many stars?
+function carsForStars(stars) {
+  return stars === 0 ? 0 : CARS_AT_EACH_STAR[stars - 1]; // Lists count from 0, so 1 star is number 0.
+}
+
+// Each new star calls more police cars, and starts the countdown again.
 function addStar() {
+  const extraCars = carsForStars(wantedLevel + 1) - carsForStars(wantedLevel);
   wantedLevel = wantedLevel + 1;
   if (backupsToSend <= 0) nextBackupIn = BACKUP_DELAY; // If one is already on its way, don't delay it.
-  backupsToSend = backupsToSend + 1;
+  backupsToSend = backupsToSend + extraCars;
   nextStarIn = 3;
   chaseTime = CHASE_TIME;
 }
@@ -101,7 +114,7 @@ function wantedToMax() {
   calmTime = 0;
   nextStarIn = 3;
   nextBackupIn = BACKUP_DELAY;
-  backupsToSend = MAX_WANTED - responders.filter(isChaser).length;
+  backupsToSend = carsForStars(MAX_WANTED) - responders.filter(isChaser).length;
 }
 
 // "trail" is a list of places to follow, ending at the player.
@@ -112,6 +125,11 @@ function joinChase(police, trail) {
   police.stuck = 0;
   police.backingUp = 0;
   police.makeRoom = -1; // -1 is backward and 1 is forward
+  police.shortcutTime = 0; // seconds left to finish a shortcut
+  police.carelessTime = 0; // seconds until it watches for traffic again
+  police.wobble = 0;
+  police.wobbleGoal = 0;
+  police.nextIdea = 1 + Math.random() * 3; // seconds until it changes its mind (see changeItsMind)
 }
 
 // Forget about the chase, such as when the player starts again somewhere else.
@@ -119,6 +137,8 @@ function stopChase() {
   wantedLevel = 0;
   chaseTime = 0;
   backupsToSend = 0;
+  roadblock = null;
+  nextRoadblockIn = ROADBLOCK_EVERY / 2;
   calmTime = 0;
   carsRammed = 0;
   caughtTime = 0;
@@ -178,12 +198,23 @@ function addToTrail(trail) {
 // Follow the player's trail. Wherever the player could drive, the police can too.
 // Officers on foot (see officers.js) use this too.
 function chooseChaseTarget(responder, buildings) {
+  const playerDistance = Math.hypot(player.x - responder.x, player.y - responder.y);
+  if (responder.shortcutTime > 0) {
+    // On a shortcut, ignore the player's trail until we get to the end, or the player stops.
+    const end = responder.trail[responder.trail.length - 1];
+    const arrived = Math.hypot(end.x - responder.x, end.y - responder.y) < 12;
+    if (!arrived && !player.onFoot && Math.abs(player.speed) > BUSTED_SPEED) {
+      trimTrail(responder, buildings);
+      const justStarted = responder.shortcutTime > SHORTCUT_TIME - 3; // Give it time to turn off.
+      if (justStarted || playerDistance > 25 || !isClearTo(responder, player, buildings)) return aimAlongTrail(responder);
+    }
+    endShortcut(responder);
+  }
   const trail = responder.trail;
   addToTrail(trail);
   trimTrail(responder, buildings);
 
   // Close to the player? Then drive right at them.
-  const playerDistance = Math.hypot(player.x - responder.x, player.y - responder.y);
   if (splashTime <= 0 && playerDistance < 40 && isClearTo(responder, player, buildings)) {
     trail.splice(0, trail.length - 1); // We don't need the old trail any more.
     return player;
@@ -263,6 +294,124 @@ function returnToRoad(responder) {
   return { x: step.x + step.dx * (along + 12), y: step.y + step.dy * (along + 12) };
 }
 
+// ---------- Making each police car different ----------
+
+// Every few seconds, a police car picks something new to do. It might weave to one side,
+// stop watching for traffic, or try a shortcut. This is why they don't all copy you.
+function changeItsMind(responder, time) {
+  responder.wobble = moveToward(responder.wobble, responder.wobbleGoal, 0.3 * time);
+  responder.carelessTime = Math.max(0, responder.carelessTime - time);
+  if (responder.shortcutTime > 0) {
+    responder.shortcutTime -= time;
+    if (responder.shortcutTime <= 0) endShortcut(responder); // It's taking too long.
+  }
+
+  responder.nextIdea -= time;
+  if (responder.nextIdea > 0) return;
+  responder.nextIdea = 2 + Math.random() * 3;
+  responder.wobbleGoal = (Math.random() * 2 - 1) * CHASE_WOBBLE;
+  if (Math.random() < CARELESS_CHANCE) responder.carelessTime = CARELESS_TIME;
+  if (Math.random() < SHORTCUT_CHANCE) tryShortcut(responder);
+}
+
+// Look for a different way to where the player is going, to cut them off.
+function tryShortcut(responder) {
+  const distance = Math.hypot(player.x - responder.x, player.y - responder.y);
+  const isClosest = placeInLine(responder) === 0; // The closest one stays behind you.
+  if (responder.shortcutTime > 0 || player.onFoot || splashTime > 0 || player.speed < 8) return;
+  if (distance < 20 || distance > 250 || (isClosest && distance < 60)) return;
+
+  // Guess where the player will be in a few seconds.
+  const ahead = Math.min(160, player.speed * 6);
+  const goal = { x: player.x + Math.cos(player.angle) * ahead, y: player.y + Math.sin(player.angle) * ahead };
+  const route = findRoute(responder, goal, true);
+  if (route === null) return;
+
+  // Is it really a different way? Some of it must be well off to the side of the player.
+  const isDifferent = route.some(function (place) {
+    const gapX = place.x - player.x;
+    const gapY = place.y - player.y;
+    return Math.abs(gapY * Math.cos(player.angle) - gapX * Math.sin(player.angle)) > 30;
+  });
+  if (!isDifferent) return;
+  responder.trail = route;
+  responder.shortcutTime = SHORTCUT_TIME;
+}
+
+// Go back to chasing the player the normal way.
+function endShortcut(responder) {
+  responder.shortcutTime = 0;
+  responder.trail = findRoute(responder, player, false) || [{ x: player.x, y: player.y }];
+}
+
+// Find a way along the roads from a police car to a place. For a shortcut, we pretend some roads
+// are longer than they are, so each police car picks a different way.
+// The answer is a list of points to follow, or null if there's no good way.
+function findRoute(responder, target, isShortcut) {
+  const from = findNearestRoad(responder, 25);
+  const to = findNearestRoad(target, 80);
+  if (!from || !to) return null;
+  const end = { x: to.x, y: to.y, far: 0, next: null };
+  if (from.road === to.road && from.i === to.i) return isShortcut ? null : markPoints({ x: from.x, y: from.y, next: end });
+
+  const playerRoad = isShortcut ? findNearestRoad(player, 20) : null;
+  const pretend = new Map(); // how many times longer each road seems
+  function howLong(road) {
+    if (!isShortcut) return 1;
+    if (!pretend.has(road)) {
+      const isPlayers = playerRoad && (road === playerRoad.road || (road.name && road.name === playerRoad.road.name));
+      pretend.set(road, (isPlayers ? 6 : 1) + Math.random() * 1.5);
+    }
+    return pretend.get(road);
+  }
+
+  // Search outward from the target until we reach the police car's piece of road.
+  const toVisit = [];
+  function look(road, i, next) {
+    const x = road.p[i * 2];
+    const y = road.p[i * 2 + 1];
+    toVisit.push({ x, y, name: pointName(road, i), far: next.far + Math.hypot(x - next.x, y - next.y) * howLong(road), next });
+  }
+  look(to.road, to.i, end);
+  if (!to.road.one) look(to.road, to.i + 1, end);
+
+  const ends = [pointName(from.road, from.i), pointName(from.road, from.i + 1)];
+  const done = new Set();
+  while (toVisit.length > 0) {
+    let closest = 0;
+    for (let i = 1; i < toVisit.length; i++) {
+      if (toVisit[i].far < toVisit[closest].far) closest = i;
+    }
+    const place = toVisit.splice(closest, 1)[0];
+    if (place.far > 1200) return null;
+    if (done.has(place.name)) continue;
+    done.add(place.name);
+
+    if (ends.includes(place.name)) {
+      // Shortcuts have to start ahead of the police car, so it doesn't stop to turn around.
+      const inFront = (place.x - from.x) * Math.cos(responder.angle) + (place.y - from.y) * Math.sin(responder.angle);
+      if (!isShortcut || inFront > -3) return markPoints({ x: from.x, y: from.y, next: place });
+      continue;
+    }
+    for (const { road, i } of junctions.get(place.name)) {
+      if (i > 0) look(road, i - 1, place);
+      if (i < road.p.length / 2 - 1 && !road.one) look(road, i + 1, place);
+    }
+  }
+  return null;
+}
+
+// A police car has driven into a car or truck! They both stop for a moment.
+function crashIntoTraffic(responder, vehicle) {
+  const speed = Math.abs(responder.speed);
+  const distance = Math.hypot(responder.x - player.x, responder.y - player.y);
+  playCrash(speed * Math.max(0, 1 - distance / 150)); // quieter when it's far away
+  honk(vehicle);
+  vehicle.stunned = CRASH_TIME;
+  responder.stunned = CRASH_TIME;
+  responder.carelessTime = 0;
+}
+
 // ---------- Driving the police car ----------
 
 // The difference between two directions, from -PI to PI.
@@ -292,7 +441,7 @@ function clearDistance(responder, angle, reach, buildings, vehicles) {
 function placeInLine(responder) {
   const distance = Math.hypot(responder.x - player.x, responder.y - player.y);
   return responders.filter(function (other) {
-    return isChaser(other) && Math.hypot(other.x - player.x, other.y - player.y) < distance;
+    return isChaser(other) && !isBlocking(other) && Math.hypot(other.x - player.x, other.y - player.y) < distance;
   }).length;
 }
 
@@ -308,6 +457,10 @@ function driveChase(responder, time) {
     if (isChaser(responder)) addToTrail(responder.trail);
     return;
   }
+  if (isBlocking(responder)) {
+    responder.speed = 0; // It's parked across the road (see roadblocks.js).
+    return;
+  }
 
   // Only check the things close to the police car.
   const buildings = near.buildings.filter(function (b) {
@@ -320,6 +473,10 @@ function driveChase(responder, time) {
   // The nearby lists are made around the player. Far away from there, just trust the trail.
   const canCheck = Math.hypot(responder.x - player.x, responder.y - player.y) < 180;
 
+  if (isChaser(responder)) changeItsMind(responder, time);
+  const isCareless = isChaser(responder) && responder.carelessTime > 0;
+  const watchFor = isCareless ? vehicles.filter((vehicle) => !traffic.includes(vehicle)) : vehicles;
+
   let target;
   if (responder.scene) {
     trimTrail(responder, buildings); // An ambulance or fire truck on its way to help (see rescue.js).
@@ -331,7 +488,8 @@ function driveChase(responder, time) {
   const gapX = target.x - responder.x;
   const gapY = target.y - responder.y;
   const distance = Math.hypot(gapX, gapY);
-  const wanted = Math.atan2(gapY, gapX);
+  let wanted = Math.atan2(gapY, gapX);
+  if (isChaser(responder) && canCheck && distance > 12) wanted += responder.wobble;
 
   // Try the direction we want, then others on each side, and pick the best one.
   let direction = wanted;
@@ -340,7 +498,7 @@ function driveChase(responder, time) {
   if (canCheck) {
     let bestScore = -Infinity;
     for (const turn of [0, 0.15, -0.15, 0.35, -0.35, 0.7, -0.7, 1.2, -1.2]) {
-      const clear = clearDistance(responder, wanted + turn, reach, buildings, vehicles);
+      const clear = clearDistance(responder, wanted + turn, reach, buildings, watchFor);
       const score = clear / reach - Math.abs(turn) * 0.4;
       if (score > bestScore) {
         bestScore = score;
@@ -395,9 +553,10 @@ function driveChase(responder, time) {
 
   // Never drive into the player, a building, the water or another vehicle.
   const hitsPlayer = splashTime <= 0 && vehiclesTouch(responder, player);
-  const hitsOther = canCheck && (hasCrashed(responder) || isDeepWater(responder.x, responder.y) ||
-    vehicles.some((vehicle) => vehiclesTouch(vehicle, responder)));
+  const hitVehicle = canCheck && vehicles.find((vehicle) => vehiclesTouch(vehicle, responder));
+  const hitsOther = canCheck && (hitVehicle || hasCrashed(responder) || isDeepWater(responder.x, responder.y));
   if (hitsPlayer || hitsOther) {
+    if (isChaser(responder) && traffic.includes(hitVehicle) && responder.speed > 6) crashIntoTraffic(responder, hitVehicle);
     Object.assign(responder, before);
     if (target === player && distance < 6) responder.makeRoom = -responder.makeRoom;
     responder.speed = hitsPlayer && !hitsOther ? Math.min(responder.speed, Math.abs(player.speed)) : 0;
@@ -419,24 +578,43 @@ function driveChase(responder, time) {
 
 // ---------- Calling for backup ----------
 
-// Find a way to reach a place, starting just off the screen. "reach" is how far it can be from a road.
-// We search outward from the place, one road at a time, always going to the closest place next.
-// The answer is a list of points to follow, or null if there's no way there.
-function findWayTo(target, reach) {
-  // Which piece of road is closest?
-  let start = null;
+// Which piece of road is closest to a place? The answer is null if it's farther than "reach".
+function findNearestRoad(place, reach) {
+  let nearest = null;
   for (const road of near.roads) {
     if (!road.kmh) continue;
     for (let i = 0; i < road.p.length / 2 - 1; i++) {
       const step = makeStep(road, i, i + 1);
       const length = Math.hypot(step.endX - step.x, step.endY - step.y);
-      const along = Math.max(0, Math.min(length, (target.x - step.x) * step.dx + (target.y - step.y) * step.dy));
+      const along = Math.max(0, Math.min(length, (place.x - step.x) * step.dx + (place.y - step.y) * step.dy));
       const x = step.x + step.dx * along;
       const y = step.y + step.dy * along;
-      const distance = Math.hypot(target.x - x, target.y - y);
-      if (distance < reach && (!start || distance < start.distance)) start = { road, i, x, y, distance };
+      const distance = Math.hypot(place.x - x, place.y - y);
+      if (distance < reach && (!nearest || distance < nearest.distance)) nearest = { road, i, x, y, distance };
     }
   }
+  return nearest;
+}
+
+// Each place knows which place comes next. Mark points along the whole way.
+function markPoints(place) {
+  const trail = [];
+  while (place.next) {
+    const length = Math.hypot(place.next.x - place.x, place.next.y - place.y);
+    for (let d = 0; d < length; d += 3) {
+      trail.push({ x: place.x + ((place.next.x - place.x) * d) / length, y: place.y + ((place.next.y - place.y) * d) / length });
+    }
+    place = place.next;
+  }
+  trail.push({ x: place.x, y: place.y });
+  return trail;
+}
+
+// Find a way to reach a place, starting just off the screen. "reach" is how far it can be from a road.
+// We search outward from the place, one road at a time, always going to the closest place next.
+// The answer is a list of points to follow, or null if there's no way there.
+function findWayTo(target, reach) {
+  const start = findNearestRoad(target, reach);
   if (!start) return null;
 
   // Each place remembers which place comes next on the way to the player.
@@ -482,16 +660,15 @@ function findWayTo(target, reach) {
   }
   if (starts.length === 0) return null;
 
+  // If the target is moving fast, a police car that starts behind it would never catch up.
+  // So start ahead of it if we can.
+  const ahead = starts.filter(function (place) {
+    return (place.x - target.x) * Math.cos(target.angle) + (place.y - target.y) * Math.sin(target.angle) > 0;
+  });
+  const choices = target.speed > 10 && ahead.length > 0 ? ahead : starts;
+
   // Pick one, then mark points along the whole way there.
-  const trail = [];
-  let place = starts[Math.floor(Math.random() * starts.length)];
-  while (place.next) {
-    const length = Math.hypot(place.next.x - place.x, place.next.y - place.y);
-    for (let d = 0; d < length; d += 3) {
-      trail.push({ x: place.x + ((place.next.x - place.x) * d) / length, y: place.y + ((place.next.y - place.y) * d) / length });
-    }
-    place = place.next;
-  }
+  const trail = markPoints(choices[Math.floor(Math.random() * choices.length)]);
   trail.push({ x: target.x, y: target.y });
   return trail;
 }
@@ -520,8 +697,9 @@ function updateChase(time) {
     nextBackupIn -= time;
     if (backupsToSend > 0 && nextBackupIn <= 0 && splashTime <= 0) {
       if (sendBackup()) backupsToSend = backupsToSend - 1;
-      nextBackupIn = 1; // the next one, or another try
+      nextBackupIn = 0.6; // the next one, or another try
     }
+    updateRoadblock(time);
     updateOfficers(time);
     checkBusted(time);
     if (chaseTime <= 0) {

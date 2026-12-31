@@ -6,6 +6,7 @@
 const RESPONDER_EVERY = 60;   // about how many seconds between them
 const RESPONDER_SPEED = 50;   // metres per second (45 is about 160 km/h)
 const PULL_OVER_DISTANCE = 110; // drivers this close (in metres) pull over and stop
+const CHASE_WARNING = 45;     // the same, for a police car that's chasing you (less time to get out of the way!)
 const LONGEST_TRIP = 35;      // seconds before a siren fades out when it's out of view
 const SIREN_FADE = 100;       // how far off the screen you can still hear the siren
 
@@ -293,7 +294,7 @@ function hearsSiren(vehicle) {
     const gapY = vehicle.y - responder.y;
     const distance = Math.hypot(gapX, gapY);
     const isBehind = gapX * Math.cos(responder.angle) + gapY * Math.sin(responder.angle) < 0;
-    return distance < (isBehind ? 25 : PULL_OVER_DISTANCE);
+    return distance < (isBehind ? 25 : isChaser(responder) ? CHASE_WARNING : PULL_OVER_DISTANCE);
   });
 }
 

@@ -9,7 +9,7 @@ const GET_OUT_TIME = 1.5;     // seconds it takes an officer to get out and star
 const GRAB_DISTANCE = 1.4;    // how close an officer must be to grab you
 const GRAB_TIME = 0.3;        // how many seconds they must stay that close
 const GETAWAY_TIME = 1.5;     // you always get at least this long to drive off in a police car
-const LOST_TIME = 10;         // a police car that's this many seconds out of view is replaced
+const LOST_TIME = 4;          // a police car that's this many seconds out of view is replaced
 
 const OFFICER_TURNS = [0, 0.4, 0.8, 1.2, 1.6, 2, -0.4, -0.8, -1.2, -1.6, -2];
 
@@ -152,12 +152,14 @@ function updateOfficers(time) {
 
   // If a police car has lost you, another one takes over from somewhere closer.
   for (const cruiser of responders) {
-    const isLost = isChasing() && isChaser(cruiser) && !cruiser.empty && distanceOffScreen(cruiser.x, cruiser.y) > 40;
+    const isLost = isChasing() && isChaser(cruiser) && !cruiser.empty && !isBlocking(cruiser) && distanceOffScreen(cruiser.x, cruiser.y) > 15;
     cruiser.lostTime = isLost ? (cruiser.lostTime || 0) + time : 0;
   }
   const lost = responders.filter((cruiser) => cruiser.lostTime > LOST_TIME);
   responders = responders.filter((cruiser) => !lost.includes(cruiser));
-  backupsToSend += lost.length;
+  // Don't call more than your stars allow.
+  const missing = carsForStars(wantedLevel) - responders.filter(isChaser).length;
+  if (lost.length > 0) backupsToSend = Math.max(0, Math.min(backupsToSend + lost.length, missing));
 }
 
 // Officers whose car was taken can't stop you while you're driving.
