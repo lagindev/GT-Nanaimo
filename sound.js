@@ -252,6 +252,17 @@ function playStarter() {
   motor.stop(now + STARTER_TIME + 0.05);
 }
 
+function playFootstep(running) {
+  const pitch = 380 + Math.random() * 120; // so every step sounds a little different
+  playBurst("lowpass", pitch, 90, running ? 0.45 : 0.28, 0.08);
+}
+
+// A car door: a click, then a thump.
+function playDoor() {
+  playBurst("bandpass", 1500, 700, 0.35, 0.05);
+  playBurst("lowpass", 260, 60, 0.9, 0.16);
+}
+
 // A faster crash is louder. Tiny bumps make no sound.
 function playCrash(speed) {
   if (speed < 2) return;

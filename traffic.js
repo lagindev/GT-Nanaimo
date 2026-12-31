@@ -172,8 +172,8 @@ let fillView = true; // At the start, vehicles may appear on the screen too.
 
 // How far is this place past the edge of the widest view? The answer is 0 if it's inside.
 function distanceOffScreen(x, y) {
-  const pastX = Math.abs(x - car.x) - canvas.width / 2 / WIDEST_ZOOM;
-  const pastY = Math.abs(y - car.y) - canvas.height / 2 / WIDEST_ZOOM;
+  const pastX = Math.abs(x - player.x) - canvas.width / 2 / WIDEST_ZOOM;
+  const pastY = Math.abs(y - player.y) - canvas.height / 2 / WIDEST_ZOOM;
   return Math.max(0, pastX, pastY);
 }
 
@@ -224,8 +224,8 @@ function tryToAddVehicle() {
   // Only use places just past the edge of the screen, with nobody else close by.
   const off = distanceOffScreen(vehicle.x, vehicle.y);
   if (off > 60 || (off < 10 && !fillView)) return;
-  if (Math.hypot(vehicle.x - car.x, vehicle.y - car.y) < TRAFFIC_GAP) return;
-  for (const other of traffic) {
+  if (Math.hypot(vehicle.x - player.x, vehicle.y - player.y) < TRAFFIC_GAP) return;
+  for (const other of traffic.concat(parked)) {
     if (Math.hypot(vehicle.x - other.x, vehicle.y - other.y) < TRAFFIC_GAP) return;
   }
   traffic.push(vehicle);
@@ -234,10 +234,11 @@ function tryToAddVehicle() {
 // Start fresh after the player jumps to a new place.
 function resetTraffic() {
   traffic = traffic.filter(function (vehicle) {
-    return Math.hypot(vehicle.x - car.x, vehicle.y - car.y) > 15 && distanceOffScreen(vehicle.x, vehicle.y) < 60;
+    return Math.hypot(vehicle.x - player.x, vehicle.y - player.y) > 15 && distanceOffScreen(vehicle.x, vehicle.y) < 60;
   });
   fillView = traffic.length === 0;
   responders = [];
+  officers = [];
   stopChase();
 }
 
@@ -265,8 +266,8 @@ function vehiclesTouch(a, b) {
 
 // Which vehicle has the player hit? The answer is undefined if there isn't one.
 function findHitVehicle() {
-  return responders.concat(traffic).find(function (vehicle) {
-    return vehiclesTouch(vehicle, car);
+  return allVehicles().find(function (vehicle) {
+    return vehiclesTouch(vehicle, player);
   });
 }
 
@@ -274,7 +275,7 @@ function findHitVehicle() {
 function honk(vehicle) {
   if (vehicle.honkWait > 0) return;
   vehicle.honkWait = 3;
-  const distance = Math.hypot(vehicle.x - car.x, vehicle.y - car.y);
+  const distance = Math.hypot(vehicle.x - player.x, vehicle.y - player.y);
   playHonk(vehicle.isTruck, 1 - distance / 150, vehicle.hornPitch); // quieter when it's far away
 }
 
@@ -305,7 +306,7 @@ let nextJamHonk = 0;
 function findJam() {
   // Start with the vehicles stopped right behind the player.
   const jam = traffic.filter(function (vehicle) {
-    return vehicle.speed < 1 && !hearsSiren(vehicle) && safeSpeedBehind(vehicle, car) < 1.5;
+    return vehicle.speed < 1 && !hearsSiren(vehicle) && safeSpeedBehind(vehicle, player) < 1.5;
   });
   // Then add whoever is stopped behind them, and whoever is behind those, and so on.
   for (const front of jam) {
@@ -320,27 +321,27 @@ function findJam() {
 
 // Is the player stopped for a good reason? Then nobody should honk.
 function playerIsWaiting(jam) {
-  const dx = Math.cos(car.angle);
-  const dy = Math.sin(car.angle);
+  const dx = Math.cos(player.angle);
+  const dy = Math.sin(player.angle);
   // Is there a red or yellow light just ahead?
   const atLight = stopLines.some(function (line) {
-    const gapX = line.p[0] - car.x;
-    const gapY = line.p[1] - car.y;
+    const gapX = line.p[0] - player.x;
+    const gapY = line.p[1] - player.y;
     const ahead = gapX * dx + gapY * dy;
     const sideways = Math.abs(-gapX * dy + gapY * dx);
-    const sameWay = Math.cos(line.angle - car.angle) > 0.8;
+    const sameWay = Math.cos(line.angle - player.angle) > 0.8;
     return sameWay && ahead > -1 && ahead < 15 && sideways < line.road.w / 2 && lightColor(line) !== "green";
   });
   if (atLight) return true;
   // Is the player stuck behind someone else?
   return traffic.some(function (vehicle) {
-    const sameWay = Math.cos(vehicle.angle - car.angle) > 0.7;
-    return sameWay && !jam.includes(vehicle) && vehicle.speed < 1 && safeSpeedBehind(car, vehicle) < 8;
+    const sameWay = Math.cos(vehicle.angle - player.angle) > 0.7;
+    return sameWay && !jam.includes(vehicle) && vehicle.speed < 1 && safeSpeedBehind(player, vehicle) < 8;
   });
 }
 
 function honkAtPlayer(time) {
-  const jam = splashTime <= 0 && Math.abs(car.speed) < 3 ? findJam() : [];
+  const jam = splashTime <= 0 && Math.abs(player.speed) < 3 ? findJam() : [];
   if (jam.length < JAM_SIZE || playerIsWaiting(jam)) {
     jamTime = 0;
     return;
@@ -365,7 +366,8 @@ function safeSpeedBehind(vehicle, other) {
   const sideways = Math.abs(-gapX * dy + gapY * dx);
   const sameWay = Math.cos(other.angle - vehicle.angle); // 1 is the same way, -1 is head-on
   if (ahead <= 0 || ahead > 80) return Infinity;
-  if (other !== car && sameWay < -0.5) return Infinity; // It's in the oncoming lane.
+  // Vehicles in the oncoming lane aren't in our way, unless they've moved over or been left there.
+  if (other !== player && !other.passing && !parked.includes(other) && sameWay < -0.5) return Infinity;
 
   // A vehicle that's sideways to us blocks more of our lane.
   const turned = Math.abs(Math.sin(other.angle - vehicle.angle));
@@ -461,7 +463,8 @@ function driveVehicle(vehicle, time) {
   speed = Math.min(speed, safeSpeedForLights(vehicle, i));
 
   // Slow down for the player and for other traffic.
-  if (splashTime <= 0) speed = Math.min(speed, safeSpeedBehind(vehicle, car));
+  if (splashTime <= 0) speed = Math.min(speed, safeSpeedBehind(vehicle, player));
+  speed = passParked(vehicle, speed, time);
   let jammed = false;
   for (const other of traffic) {
     if (other === vehicle || !other.road) continue;
@@ -511,7 +514,7 @@ function driveVehicle(vehicle, time) {
   vehicle.along += vehicle.speed * time;
   planAhead(vehicle);
   placeVehicle(vehicle);
-  if (splashTime <= 0 && vehiclesTouch(vehicle, car)) {
+  if (splashTime <= 0 && vehiclesTouch(vehicle, player)) {
     Object.assign(vehicle, { x, y, angle, frontX, frontY, along, speed: 0 });
     honk(vehicle);
   }
@@ -546,31 +549,40 @@ function updateTraffic(time) {
 function drawTraffic() {
   for (const vehicle of traffic) {
     if (distanceOffScreen(vehicle.x, vehicle.y) > 6) continue; // Skip what you can't see.
-    const l = vehicle.length;
-    const w = vehicle.width;
-    pen.save();
-    pen.translate(vehicle.x, vehicle.y);
-    pen.rotate(vehicle.angle);
-    pen.fillStyle = vehicle.color;
-    pen.fillRect(-l / 2, -w / 2, l, w);
-    pen.fillStyle = "#1c2830"; // windows
-    if (vehicle.isTruck) {
-      pen.fillRect(l / 2 - 1.1, -w * 0.42, 0.7, w * 0.84);
-      pen.fillStyle = "#dfe3e4"; // the cargo box
-      pen.fillRect(-l / 2, -w / 2, l - 2.2, w);
-      pen.strokeStyle = "#8e989c";
-      pen.lineWidth = 0.2;
-      pen.strokeRect(-l / 2 + 0.1, -w / 2 + 0.1, l - 2.4, w - 0.2);
-    } else {
-      pen.fillRect(l * 0.12, -w * 0.4, l * 0.16, w * 0.8);
-      pen.fillRect(-l * 0.36, -w * 0.4, l * 0.1, w * 0.8);
-    }
-    pen.fillStyle = "#fff3b0"; // headlights
-    pen.fillRect(l / 2 - 0.25, -w / 2 + 0.1, 0.25, 0.45);
-    pen.fillRect(l / 2 - 0.25, w / 2 - 0.55, 0.25, 0.45);
-    pen.fillStyle = vehicle.braking ? "#ff2a1f" : "#7d1712"; // brake lights
-    pen.fillRect(-l / 2, -w / 2 + 0.1, 0.3, 0.5);
-    pen.fillRect(-l / 2, w / 2 - 0.6, 0.3, 0.5);
-    pen.restore();
+    drawVehicle(vehicle);
   }
+}
+
+// Draw a car or truck. If it has a type, it's a first responder.
+function drawVehicle(vehicle) {
+  if (vehicle.type) {
+    drawResponder(vehicle);
+    return;
+  }
+  const l = vehicle.length;
+  const w = vehicle.width;
+  pen.save();
+  pen.translate(vehicle.x, vehicle.y);
+  pen.rotate(vehicle.angle);
+  pen.fillStyle = vehicle.color;
+  pen.fillRect(-l / 2, -w / 2, l, w);
+  pen.fillStyle = "#1c2830"; // windows
+  if (vehicle.isTruck) {
+    pen.fillRect(l / 2 - 1.1, -w * 0.42, 0.7, w * 0.84);
+    pen.fillStyle = "#dfe3e4"; // the cargo box
+    pen.fillRect(-l / 2, -w / 2, l - 2.2, w);
+    pen.strokeStyle = "#8e989c";
+    pen.lineWidth = 0.2;
+    pen.strokeRect(-l / 2 + 0.1, -w / 2 + 0.1, l - 2.4, w - 0.2);
+  } else {
+    pen.fillRect(l * 0.12, -w * 0.4, l * 0.16, w * 0.8);
+    pen.fillRect(-l * 0.36, -w * 0.4, l * 0.1, w * 0.8);
+  }
+  pen.fillStyle = "#fff3b0"; // headlights
+  pen.fillRect(l / 2 - 0.25, -w / 2 + 0.1, 0.25, 0.45);
+  pen.fillRect(l / 2 - 0.25, w / 2 - 0.55, 0.25, 0.45);
+  pen.fillStyle = vehicle.braking ? "#ff2a1f" : "#7d1712"; // brake lights
+  pen.fillRect(-l / 2, -w / 2 + 0.1, 0.3, 0.5);
+  pen.fillRect(-l / 2, w / 2 - 0.6, 0.3, 0.5);
+  pen.restore();
 }

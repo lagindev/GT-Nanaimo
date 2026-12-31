@@ -24,8 +24,8 @@ let nextResponderIn = RESPONDER_EVERY;
 function sendResponder() {
   const reach = canvas.width / 2 / WIDEST_ZOOM + SIREN_FADE;
   const roads = MAP.roads.filter(function (road) {
-    return road.kmh && road.w >= 9 && road.right > car.x - reach && road.left < car.x + reach &&
-      road.bottom > car.y - reach && road.top < car.y + reach;
+    return road.kmh && road.w >= 9 && road.right > player.x - reach && road.left < player.x + reach &&
+      road.bottom > player.y - reach && road.top < player.y + reach;
   });
   if (roads.length === 0) return;
 
@@ -163,8 +163,8 @@ function spaceBeforeResponderHits(responder, other) {
 function findBestGap(responder, road) {
   // When the player has blocked the road for a while, only worry about getting around them.
   const goingAround = responder.goAround > 0;
-  const others = goingAround ? [] : traffic.concat(responders.filter((other) => other !== responder));
-  const obstacles = splashTime <= 0 ? others.concat(car) : others;
+  const others = goingAround ? [] : allVehicles().filter((other) => other !== responder);
+  const obstacles = splashTime <= 0 ? others.concat(player) : others;
   const blocks = [];
   for (const other of obstacles) {
     const place = placeOnRoute(responder, other);
@@ -230,7 +230,7 @@ function driveResponder(responder, time) {
   const shiftSpeed = Math.max(1.2, Math.min(5, responder.speed * 0.4));
   responder.shift = moveToward(responder.shift, shift, shiftSpeed * time);
   if (splashTime <= 0 && responder.bumped <= 0) {
-    speed = Math.min(speed, Math.sqrt(2 * slowing * spaceBeforeResponderHits(responder, car)));
+    speed = Math.min(speed, Math.sqrt(2 * slowing * spaceBeforeResponderHits(responder, player)));
   }
 
   // If the player keeps blocking the way, go around them on the shoulder.
@@ -244,7 +244,7 @@ function driveResponder(responder, time) {
 
   // Slow down for drivers who haven't moved over yet. If one is stuck, squeeze past.
   let trafficSpeed = Infinity;
-  for (const other of traffic) {
+  for (const other of traffic.concat(parked)) {
     const space = spaceBeforeResponderHits(responder, other);
     trafficSpeed = Math.min(trafficSpeed, Math.sqrt(other.speed * other.speed + 2 * slowing * space));
   }
@@ -271,10 +271,10 @@ function driveResponder(responder, time) {
   responder.along += responder.speed * time;
   planAhead(responder);
   placeVehicle(responder);
-  if (splashTime <= 0 && vehiclesTouch(responder, car)) {
+  if (splashTime <= 0 && vehiclesTouch(responder, player)) {
     honk(responder);
     const isPolice = responder.type.name === "police";
-    if (isPolice && Math.abs(car.speed) > 1) startChase(responder);
+    if (isPolice && !player.onFoot && Math.abs(player.speed) > 1) startChase(responder);
     // Ambulances and fire trucks push the player aside. If there's no room, they go around.
     if (isPolice || !shovePlayer(responder)) {
       Object.assign(responder, { x, y, angle, frontX, frontY, along, speed: 0 });
@@ -312,7 +312,7 @@ function pullOverOffset(road, lane) {
 function makeWay(vehicle, speed, time) {
   const pullOver = hearsSiren(vehicle);
   const road = vehicle.road;
-  const target = pullOver ? pullOverOffset(road, vehicle.lane) - laneOffset(road, vehicle.lane) : 0;
+  const target = pullOver ? pullOverOffset(road, vehicle.lane) - laneOffset(road, vehicle.lane) : vehicle.passing ? vehicle.passing.shift : 0;
   if (pullOver || vehicle.speed > 0.5) {
     vehicle.shift = moveToward(vehicle.shift, target, 1.8 * time);
   }
@@ -344,6 +344,7 @@ function updateResponder(time) {
   }
   responders = responders.filter(function (responder) {
     if (isChaser(responder)) return true; // It never gives up during a chase.
+    if (responder.empty) return true; // It has to wait for its officer.
     const atTheEnd = !responder.trail && responder.ending && responder.along >= responder.planned;
     const tooFar = distanceOffScreen(responder.x, responder.y) > SIREN_FADE + 20;
     return responder.fade > 0 && !atTheEnd && !tooFar;
@@ -371,8 +372,8 @@ function playLoudestSiren() {
     return;
   }
   // Sounds coming toward you are higher, and sounds going away are lower.
-  const gapX = car.x - loudest.x;
-  const gapY = car.y - loudest.y;
+  const gapX = player.x - loudest.x;
+  const gapY = player.y - loudest.y;
   const distance = Math.hypot(gapX, gapY) || 1;
   const comingAtUs = ((Math.cos(loudest.angle) * gapX + Math.sin(loudest.angle) * gapY) / distance) * loudest.speed;
   updateSiren(loudest.type.name, loudness, 343 / (343 - comingAtUs));
@@ -408,6 +409,12 @@ function drawResponder(responder) {
     pen.fillRect(-l / 2 + 0.5, -0.5, l - 3.4, 0.15);
     pen.fillRect(-l / 2 + 0.5, 0.35, l - 3.4, 0.15);
     for (let x = -l / 2 + 0.7; x < l / 2 - 3; x += 0.6) pen.fillRect(x, -0.5, 0.12, 1);
+  }
+
+  // The lights stay off once you've taken it. (Only first responders on duty have a "fade".)
+  if (responder.fade === undefined) {
+    pen.restore();
+    return;
   }
 
   // Two flashing lights take turns, with a soft glow around the one that's on.

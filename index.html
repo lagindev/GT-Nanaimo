@@ -14,8 +14,9 @@
   <div id="street"></div>
   <div id="speed"></div>
   <div id="chase" hidden></div>
+  <div id="hint" hidden></div>
   <canvas id="minimap"></canvas>
-  <button id="menu-button">Arrow keys to drive · Esc for menu</button>
+  <button id="menu-button">Arrow keys to drive · E to get out · Esc for menu</button>
 
   <!-- The pause menu. It's hidden until menu.js shows it. -->
   <div id="menu" role="dialog" aria-label="Game menu" hidden>
@@ -36,6 +37,8 @@
         <tr><th>Steer left</th><td><kbd>←</kbd> or <kbd>A</kbd></td></tr>
         <tr><th>Steer right</th><td><kbd>→</kbd> or <kbd>D</kbd></td></tr>
         <tr><th>Brake</th><td><kbd>Space</kbd></td></tr>
+        <tr><th>Get in or out</th><td><kbd>E</kbd></td></tr>
+        <tr><th>Run (on foot)</th><td><kbd>Shift</kbd></td></tr>
         <tr><th>Back to the police station</th><td><kbd>R</kbd></td></tr>
         <tr><th>Mute or unmute</th><td><kbd>M</kbd></td></tr>
         <tr><th>Open or close the menu</th><td><kbd>Esc</kbd></td></tr>
@@ -55,6 +58,8 @@
   <script src="traffic.js"></script>
   <script src="emergency.js"></script>
   <script src="chase.js"></script>
+  <script src="walking.js"></script>
+  <script src="officers.js"></script>
   <script src="game.js"></script>
 </body>
 </html>

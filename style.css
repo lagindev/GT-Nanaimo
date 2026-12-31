@@ -15,6 +15,7 @@ canvas {
 #street,
 #speed,
 #chase,
+#hint,
 #menu-button {
   position: fixed;
   padding: 8px 16px;
@@ -47,6 +48,15 @@ canvas {
   background-color: #b3201d;
   font-size: 20px;
   font-weight: bold;
+  white-space: nowrap;
+}
+
+/* Tells you when you can get into a vehicle. */
+#hint {
+  bottom: 96px;
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: 18px;
   white-space: nowrap;
 }
 

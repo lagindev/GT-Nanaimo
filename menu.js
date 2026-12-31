@@ -57,7 +57,8 @@ function showControlsPage() {
 
 function saveGame() {
   // If the car is in the water, save the last safe place instead.
-  const place = splashTime > 0 ? safe : car;
+  // On foot, save where you left your vehicle.
+  const place = splashTime > 0 ? safe : player.onFoot ? lastCar : player;
   const save = { x: place.x, y: place.y, angle: place.angle };
 
   // localStorage only keeps text, so JSON.stringify turns our save into text.
@@ -90,7 +91,7 @@ function loadGame() {
   if (save === null) return;
   splashTime = 0;
   safe = save;
-  putCar(save);
+  startOver(save);
   closeMenu();
 }
 

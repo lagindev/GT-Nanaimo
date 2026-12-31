@@ -1,0 +1,285 @@
+// This file lets the player get out, walk around, and get into other vehicles.
+// "player" (in game.js) is whatever you control: a vehicle, or a person on foot.
+
+// ---------- Settings: change these numbers and see what happens! ----------
+
+const WALK_SPEED = 3;         // metres per second
+const RUN_SPEED = 6.5;        // your speed while holding Shift (OFFICER_SPEED is in officers.js)
+const EXIT_SPEED = 2;         // you can only get out when you're slower than this
+const ENTER_SPEED = 4;        // you can only get into vehicles slower than this
+const ENTER_DISTANCE = 3;     // how close you must be to get in, in metres
+const SHIRT_COLOR = "#ffd23c";
+const PERSON_SIZE = 1.5;      // people are drawn bigger than real life, so you can see them
+const PASS_PATIENCE = 2;      // seconds before drivers go around a vehicle you left on the road
+
+const hintBox = document.getElementById("hint");
+
+let parked = [];              // vehicles you've driven and left behind
+let lastCar = null;           // the vehicle you got out of most recently (the mini-map shows it)
+
+// ---------- Moving on foot ----------
+
+function makePerson(x, y, angle) {
+  return { onFoot: true, x: x, y: y, angle: angle, speed: 0, length: 0.7, width: 0.7, steps: 0, side: 1 };
+}
+
+// Every vehicle there is, except the one you're driving.
+function allVehicles() {
+  return responders.concat(traffic, parked);
+}
+
+// Could a person stand here?
+function canStand(x, y, vehicles) {
+  const person = { x: x, y: y, angle: 0, length: 0.7, width: 0.7 };
+  return !hasCrashed(person) && !isDeepWater(x, y) && !vehicles.some((vehicle) => vehiclesTouch(vehicle, person));
+}
+
+// Take a small step. If something is in the way, try to slide around it.
+// "turns" is a list of directions to try, compared with the one we want.
+function walk(person, direction, speed, time, turns, vehicles) {
+  // Ignore anything we're already touching, so nobody gets stuck.
+  const nearby = vehicles.filter(function (vehicle) {
+    return Math.hypot(vehicle.x - person.x, vehicle.y - person.y) < 9 && !vehiclesTouch(vehicle, person);
+  });
+  for (const turn of turns) {
+    const angle = direction + turn * person.side;
+    const x = person.x + Math.cos(angle) * speed * time;
+    const y = person.y + Math.sin(angle) * speed * time;
+    if (canStand(x, y, nearby)) {
+      person.x = x;
+      person.y = y;
+      person.angle = angle;
+      person.speed = speed;
+      person.steps += speed * time; // draws the feet moving, and times the footsteps
+      return true;
+    }
+  }
+  person.speed = 0;
+  return false;
+}
+
+// game.js calls this instead of driving, while the player is on foot.
+function updateWalking(time) {
+  const right = (keys.ArrowRight || keys.KeyD ? 1 : 0) - (keys.ArrowLeft || keys.KeyA ? 1 : 0);
+  const down = (keys.ArrowDown || keys.KeyS ? 1 : 0) - (keys.ArrowUp || keys.KeyW ? 1 : 0);
+  const running = keys.ShiftLeft || keys.ShiftRight;
+
+  if (right === 0 && down === 0) {
+    player.speed = 0;
+  } else {
+    const before = player.steps;
+    const direction = Math.atan2(down, right);
+    walk(player, direction, running ? RUN_SPEED : WALK_SPEED, time, [0, 0.4, -0.4, 0.8, -0.8, 1.2, -1.2], allVehicles());
+    // Play a sound each time a foot lands. Running takes longer steps.
+    const stepLength = running ? 2 : 1.3;
+    if (Math.floor(player.steps / stepLength) > Math.floor(before / stepLength)) playFootstep(running);
+  }
+
+  updateSound(0, false, false, false);
+  const road = findRoad(player.x, player.y);
+  streetBox.textContent = road && road.name ? road.name : "Nanaimo";
+  speedBox.textContent = running && player.speed > 0 ? "Running" : "On foot";
+}
+
+// ---------- Getting in and out ----------
+
+// Find a free place to stand beside a vehicle: the driver's door first, then the other sides.
+// The answer is null if there's no room.
+function findDoor(vehicle) {
+  const cos = Math.cos(vehicle.angle);
+  const sin = Math.sin(vehicle.angle);
+  const side = vehicle.width / 2 + 0.7;
+  const end = vehicle.length / 2 + 0.7;
+  const others = allVehicles().concat(player).filter((other) => other !== vehicle);
+  for (const [ahead, across] of [[0.5, -side], [0.5, side], [-end, 0], [end, 0]]) {
+    const x = vehicle.x + cos * ahead - sin * across;
+    const y = vehicle.y + sin * ahead + cos * across;
+    if (canStand(x, y, others)) return { x, y };
+  }
+  return null;
+}
+
+// How far is this place from the nearest edge of a vehicle?
+function distanceToVehicle(vehicle, x, y) {
+  const cos = Math.cos(vehicle.angle);
+  const sin = Math.sin(vehicle.angle);
+  const ahead = Math.abs((x - vehicle.x) * cos + (y - vehicle.y) * sin) - vehicle.length / 2;
+  const across = Math.abs(-(x - vehicle.x) * sin + (y - vehicle.y) * cos) - vehicle.width / 2;
+  return Math.hypot(Math.max(0, ahead), Math.max(0, across));
+}
+
+// Which vehicle could the player get into right now? The answer is null if there isn't one.
+function findRide() {
+  let best = null;
+  let nearest = ENTER_DISTANCE;
+  for (const vehicle of allVehicles()) {
+    const distance = distanceToVehicle(vehicle, player.x, player.y);
+    if (distance < nearest && Math.abs(vehicle.speed) < ENTER_SPEED) {
+      best = vehicle;
+      nearest = distance;
+    }
+  }
+  return best;
+}
+
+function isPoliceCar(vehicle) {
+  return vehicle.type !== undefined && vehicle.type.name === "police";
+}
+
+// game.js calls this when the player presses E.
+function getInOrOut() {
+  if (splashTime > 0 || bustedTime > 0) return;
+  if (player.onFoot) {
+    const ride = findRide();
+    if (ride) getIn(ride);
+  } else {
+    getOut();
+  }
+}
+
+function getOut() {
+  if (Math.abs(player.speed) > EXIT_SPEED) return;
+  const door = findDoor(player);
+  if (door === null) return;
+  player.speed = 0;
+  player.braking = false;
+  parked.push(player);
+  lastCar = player;
+  player = makePerson(door.x, door.y, player.angle - Math.PI / 2);
+  playDoor();
+}
+
+function getIn(vehicle) {
+  const isParked = parked.includes(vehicle);
+  parked = parked.filter((other) => other !== vehicle);
+  traffic = traffic.filter((other) => other !== vehicle);
+  responders = responders.filter((other) => other !== vehicle);
+
+  if (isParked) {
+    player = vehicle;
+  } else {
+    // Keep how it looks, but forget everything about its old driver.
+    player = {
+      x: vehicle.x,
+      y: vehicle.y,
+      angle: vehicle.angle,
+      speed: vehicle.speed,
+      length: vehicle.length,
+      width: vehicle.width,
+      color: vehicle.color,
+      isTruck: vehicle.isTruck,
+      type: vehicle.type,
+    };
+  }
+  if (!hasCrashed(player) && findRoad(player.x, player.y)) {
+    safe = { x: player.x, y: player.y, angle: player.angle };
+  }
+  playDoor();
+  if (isPoliceCar(vehicle)) {
+    loseCruiser(vehicle); // its officer has to chase on foot
+    wantedForPoliceCar();
+  }
+}
+
+// Start again in the red car, such as after being busted.
+function startOver(place) {
+  parked = [];
+  lastCar = null;
+  player = redCar;
+  putCar(place);
+}
+
+// Forget vehicles that are far away, but always keep the red car and the last one you drove.
+function updateParked() {
+  parked = parked.filter(function (vehicle) {
+    return vehicle === redCar || vehicle === lastCar || distanceOffScreen(vehicle.x, vehicle.y) < 150;
+  });
+  showHint();
+}
+
+function showHint() {
+  const ride = player.onFoot && bustedTime <= 0 ? findRide() : null;
+  hintBox.hidden = ride === null;
+  if (ride === null) return;
+  hintBox.textContent = isPoliceCar(ride) ? "Press E to take the police car (5 stars!)" : "Press E to get in";
+}
+
+// ---------- Traffic going around the vehicles you leave on the road ----------
+
+// traffic.js asks this how fast a driver may go. It also decides when to go around.
+function passParked(vehicle, speed, time) {
+  const dx = Math.cos(vehicle.angle);
+  const dy = Math.sin(vehicle.angle);
+  // Finished going around it?
+  if (vehicle.passing) {
+    const other = vehicle.passing.around;
+    const ahead = (other.x - vehicle.x) * dx + (other.y - vehicle.y) * dy;
+    if (!parked.includes(other) || ahead < -(other.length + vehicle.length) / 2 - 1) vehicle.passing = null;
+  }
+
+  let waiting = false;
+  for (const other of parked) {
+    if (vehicle.passing && vehicle.passing.around === other) {
+      // Creep along until we've moved over, then drive past slowly.
+      speed = Math.min(speed, Math.abs(vehicle.shift - vehicle.passing.shift) > 0.2 ? 1.5 : 5);
+      continue;
+    }
+    const safeSpeed = safeSpeedBehind(vehicle, other);
+    speed = Math.min(speed, safeSpeed);
+    if (safeSpeed > 1) continue;
+    waiting = true;
+    if (vehicle.parkedWait > PASS_PATIENCE && !isOncoming(vehicle)) {
+      // Move over just enough to clear it, on whichever side is closer.
+      const side = -(other.x - vehicle.x) * dy + (other.y - vehicle.y) * dx;
+      const turned = Math.abs(Math.sin(other.angle - vehicle.angle));
+      const across = other.width * Math.sqrt(1 - turned * turned) + other.length * turned;
+      const needed = (vehicle.width + across) / 2 + 0.6;
+      vehicle.passing = { around: other, shift: vehicle.shift + (side >= -0.3 ? side - needed : side + needed) };
+    }
+  }
+  vehicle.parkedWait = waiting ? (vehicle.parkedWait || 0) + time : 0;
+  return speed;
+}
+
+// Is someone coming the other way, too close to pull out?
+function isOncoming(vehicle) {
+  const dx = Math.cos(vehicle.angle);
+  const dy = Math.sin(vehicle.angle);
+  return traffic.some(function (other) {
+    const ahead = (other.x - vehicle.x) * dx + (other.y - vehicle.y) * dy;
+    const sideways = Math.abs(-(other.x - vehicle.x) * dy + (other.y - vehicle.y) * dx);
+    return Math.cos(other.angle - vehicle.angle) < -0.5 && other.speed > 0.5 && ahead > 0 && ahead < 45 && sideways < 6;
+  });
+}
+
+// ---------- Drawing ----------
+
+// A person from above: two feet, shoulders, then a head.
+function drawPerson(person, shirt, hat) {
+  const swing = person.speed > 0 ? Math.sin(person.steps * 2.4) * 0.35 : 0;
+  pen.save();
+  pen.translate(person.x, person.y);
+  pen.rotate(person.angle);
+  pen.scale(PERSON_SIZE, PERSON_SIZE);
+  pen.fillStyle = "#1c2830";
+  pen.fillRect(swing - 0.2, -0.32, 0.45, 0.24);
+  pen.fillRect(-swing - 0.2, 0.08, 0.45, 0.24);
+  pen.fillStyle = shirt;
+  pen.strokeStyle = "#1f2d28";
+  pen.lineWidth = 0.08;
+  pen.beginPath();
+  pen.ellipse(0, 0, 0.3, 0.58, 0, 0, Math.PI * 2);
+  pen.fill();
+  pen.stroke();
+  pen.fillStyle = hat;
+  pen.beginPath();
+  pen.arc(0.05, 0, 0.27, 0, Math.PI * 2);
+  pen.fill();
+  pen.stroke();
+  pen.restore();
+}
+
+function drawPeople() {
+  for (const officer of officers) drawPerson(officer, "#1f3f7a", "#101a2b");
+  if (player.onFoot) drawPerson(player, SHIRT_COLOR, "#5a3a22");
+}

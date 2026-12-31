@@ -10,7 +10,8 @@ const ACCELERATION = 11;
 const BRAKING = 26;
 const TURNING = 2.6;          // how sharply the car steers
 const ZOOM_SLOW = 10;         // how many pixels wide one metre is when you drive slowly (bigger is closer)
-const ZOOM_FAST = 7;          // the same, but at top speed
+const ZOOM_WALK = 18;         // the same, but when you're on foot
+const ZOOM_FAST = 7;          // the zoom at top speed
 const ZOOM_SPEED = 27.78;     // the view starts to widen above this speed (27.78 is 100 km/h)
 const ZOOM_GLIDE = 1.5;       // how quickly the view changes (bigger is quicker)
 const CAR_COLOR = "#e0312f";
@@ -28,7 +29,10 @@ const pen = canvas.getContext("2d");
 const streetBox = document.getElementById("street");
 const speedBox = document.getElementById("speed");
 
-const car = { x: START.x, y: START.y, angle: START.angle, speed: 0, length: 4.6, width: 2 };
+const redCar = { x: START.x, y: START.y, angle: START.angle, speed: 0, length: 4.6, width: 2, color: CAR_COLOR };
+
+// Whatever you control right now. It's a vehicle, or a person when you're on foot (see walking.js).
+let player = redCar;
 
 // The last safe place on a road. The car returns here if it falls in the water.
 let safe = { x: START.x, y: START.y, angle: START.angle };
@@ -88,13 +92,13 @@ function updateNear() {
   for (const name in MAP) {
     if (name !== "bounds") {
       near[name] = MAP[name].filter(function (shape) {
-        return shape.right > car.x - reach && shape.left < car.x + reach &&
-          shape.bottom > car.y - reach && shape.top < car.y + reach;
+        return shape.right > player.x - reach && shape.left < player.x + reach &&
+          shape.bottom > player.y - reach && shape.top < player.y + reach;
       });
     }
   }
-  listX = car.x;
-  listY = car.y;
+  listX = player.x;
+  listY = player.y;
 }
 updateNear();
 window.addEventListener("resize", updateNear);
@@ -118,7 +122,10 @@ window.addEventListener("keydown", function (event) {
     event.preventDefault(); // Stop the page from scrolling.
   }
   if (event.code === "KeyR") {
-    putCar(START);
+    startOver(START);
+  }
+  if (event.code === "KeyE" && !event.repeat) {
+    getInOrOut();
   }
   if (event.code === "KeyM" && !event.repeat) {
     toggleMute();
@@ -132,10 +139,10 @@ window.addEventListener("blur", function () {
 });
 
 function putCar(place) {
-  car.x = place.x;
-  car.y = place.y;
-  car.angle = place.angle;
-  car.speed = 0;
+  player.x = place.x;
+  player.y = place.y;
+  player.angle = place.angle;
+  player.speed = 0;
   updateNear();
   resetTraffic();
 }
@@ -231,8 +238,8 @@ function moveToward(value, target, amount) {
 // Close in at slow speeds, and further out as you go faster.
 function updateZoom(time) {
   // 0 means slow, 1 means top speed, and 0.5 is halfway between.
-  const howFast = Math.max(0, Math.min(1, (Math.abs(car.speed) - ZOOM_SPEED) / (TOP_SPEED - ZOOM_SPEED)));
-  const target = ZOOM_SLOW + (ZOOM_FAST - ZOOM_SLOW) * howFast;
+  const howFast = Math.max(0, Math.min(1, (Math.abs(player.speed) - ZOOM_SPEED) / (TOP_SPEED - ZOOM_SPEED)));
+  const target = player.onFoot ? ZOOM_WALK : ZOOM_SLOW + (ZOOM_FAST - ZOOM_SLOW) * howFast;
   // Glide toward the target, so the view doesn't jump when you crash.
   zoom += (target - zoom) * (1 - Math.exp(-ZOOM_GLIDE * time));
 }
@@ -253,17 +260,22 @@ function update(time) {
     bustedTime -= time;
     updateSound(0, false, false, false);
     speedBox.textContent = "0 km/h";
-    if (bustedTime <= 0) putCar(START);
+    if (bustedTime <= 0) startOver(START);
     return;
   }
 
   // Update the nearby list after every 100 metres of driving.
-  if (Math.hypot(car.x - listX, car.y - listY) > 100) {
+  if (Math.hypot(player.x - listX, player.y - listY) > 100) {
     updateNear();
   }
 
-  const road = findRoad(car.x, car.y);
-  const smooth = road || isInsideAny(near.parking, car.x, car.y) || isOnPier(car.x, car.y);
+  if (player.onFoot) {
+    updateWalking(time);
+    return;
+  }
+
+  const road = findRoad(player.x, player.y);
+  const smooth = road || isInsideAny(near.parking, player.x, player.y) || isOnPier(player.x, player.y);
   const topSpeed = smooth ? TOP_SPEED : OFF_ROAD_SPEED;
 
   const up = keys.ArrowUp || keys.KeyW;
@@ -273,57 +285,60 @@ function update(time) {
 
   // Speed up, slow down or coast.
   if (keys.Space) {
-    car.speed = moveToward(car.speed, 0, BRAKING * time);
+    player.speed = moveToward(player.speed, 0, BRAKING * time);
   } else if (up) {
-    car.speed = moveToward(car.speed, topSpeed, (car.speed < 0 || car.speed > topSpeed ? BRAKING : ACCELERATION) * time);
+    player.speed = moveToward(player.speed, topSpeed, (player.speed < 0 || player.speed > topSpeed ? BRAKING : ACCELERATION) * time);
   } else if (down) {
-    car.speed = moveToward(car.speed, -REVERSE_SPEED, (car.speed > 0 ? BRAKING : ACCELERATION) * time);
+    player.speed = moveToward(player.speed, -REVERSE_SPEED, (player.speed > 0 ? BRAKING : ACCELERATION) * time);
   } else {
-    car.speed = moveToward(car.speed, 0, (car.speed > topSpeed ? BRAKING : 5) * time);
+    player.speed = moveToward(player.speed, 0, (player.speed > topSpeed ? BRAKING : 5) * time);
   }
 
   // Remember where we were, in case we hit something.
-  const before = { x: car.x, y: car.y, angle: car.angle };
+  const before = { x: player.x, y: player.y, angle: player.angle };
 
   // The car can only turn while it's moving.
-  const grip = Math.max(-1, Math.min(1, car.speed / 8));
-  if (left) car.angle -= TURNING * grip * time;
-  if (right) car.angle += TURNING * grip * time;
+  const grip = Math.max(-1, Math.min(1, player.speed / 8));
+  if (left) player.angle -= TURNING * grip * time;
+  if (right) player.angle += TURNING * grip * time;
 
-  car.x += Math.cos(car.angle) * car.speed * time;
-  car.y += Math.sin(car.angle) * car.speed * time;
+  player.x += Math.cos(player.angle) * player.speed * time;
+  player.y += Math.sin(player.angle) * player.speed * time;
 
   const hitVehicle = findHitVehicle();
   if (responders.includes(hitVehicle)) {
     bumpResponder(hitVehicle);
-  } else if (hitVehicle) {
+  } else if (hitVehicle && !parked.includes(hitVehicle)) {
     hitVehicle.stunned = 2;
     ramVehicle(hitVehicle);
     honk(hitVehicle);
   }
 
-  if (hasCrashed(car) || hitVehicle) {
-    playCrash(Math.abs(car.speed));
+  if (hasCrashed(player) || hitVehicle) {
+    playCrash(Math.abs(player.speed));
     // Go back to where we were and bounce a little.
-    car.x = before.x;
-    car.y = before.y;
-    car.angle = before.angle;
-    car.speed = car.speed * -0.3;
-  } else if (isWater(car.x, car.y) && !findRoad(car.x, car.y) && !isOnPier(car.x, car.y)) {
+    player.x = before.x;
+    player.y = before.y;
+    player.angle = before.angle;
+    player.speed = player.speed * -0.3;
+  } else if (isWater(player.x, player.y) && !findRoad(player.x, player.y) && !isOnPier(player.x, player.y)) {
     playSplash();
     splashTime = 1.5;
-    car.speed = 0;
+    player.speed = 0;
   } else if (road) {
     safe = before;
   }
 
+  dodgePlayer(); // officers.js moves any officers out of the way
+
   // The tires screech on pavement when the car brakes hard or turns at high speed.
-  const braking = (keys.Space && Math.abs(car.speed) > 5) || (down && car.speed > 5);
-  const turningFast = (left || right) && car.speed > 18;
-  updateSound(car.speed, up || down, smooth && (braking || turningFast), true);
+  const braking = (keys.Space && Math.abs(player.speed) > 5) || (down && player.speed > 5);
+  player.braking = keys.Space || (down && player.speed > 0);
+  const turningFast = (left || right) && player.speed > 18;
+  updateSound(player.speed, up || down, smooth && (braking || turningFast), true);
 
   streetBox.textContent = road && road.name ? road.name : "Nanaimo";
-  speedBox.textContent = Math.round(Math.abs(car.speed) * 3.6) + " km/h";
+  speedBox.textContent = Math.round(Math.abs(player.speed) * 3.6) + " km/h";
 }
 
 // ---------- Drawing ----------
@@ -344,8 +359,8 @@ function draw() {
 
   function visible(shapes) {
     return shapes.filter(function (s) {
-      return s.right > car.x - halfWidth - 10 && s.left < car.x + halfWidth + 10 &&
-        s.bottom > car.y - halfHeight - 10 && s.top < car.y + halfHeight + 10;
+      return s.right > player.x - halfWidth - 10 && s.left < player.x + halfWidth + 10 &&
+        s.bottom > player.y - halfHeight - 10 && s.top < player.y + halfHeight + 10;
     });
   }
   function fill(shapes, color) {
@@ -370,7 +385,7 @@ function draw() {
   pen.fillRect(0, 0, canvas.width, canvas.height);
 
   // Move the map so the car is in the middle of the screen.
-  pen.setTransform(zoom, 0, 0, zoom, canvas.width / 2 - car.x * zoom, canvas.height / 2 - car.y * zoom);
+  pen.setTransform(zoom, 0, 0, zoom, canvas.width / 2 - player.x * zoom, canvas.height / 2 - player.y * zoom);
   pen.lineCap = "round";
   pen.lineJoin = "round";
 
@@ -401,8 +416,10 @@ function draw() {
 
   drawStopLines();
   drawTraffic();
+  parked.forEach(drawVehicle);
   responders.forEach(drawResponder);
-  drawCar();
+  if (!player.onFoot && splashTime <= 0) drawVehicle(player);
+  drawPeople();
 
   fill(near.buildings, "#b9826a");
   stroke(near.buildings, "#7d5443", 0.5);
@@ -486,24 +503,6 @@ function drawBusted() {
   pen.fillText("Save it for the station, let's go!", canvas.width / 2, canvas.height / 2 + 32);
 }
 
-function drawCar() {
-  if (splashTime > 0) return;
-  const l = car.length;
-  const w = car.width;
-  pen.save();
-  pen.translate(car.x, car.y);
-  pen.rotate(car.angle);
-  pen.fillStyle = CAR_COLOR;
-  pen.fillRect(-l / 2, -w / 2, l, w);
-  pen.fillStyle = "#1c2830"; // front and back windows
-  pen.fillRect(l * 0.12, -w * 0.4, l * 0.16, w * 0.8);
-  pen.fillRect(-l * 0.36, -w * 0.4, l * 0.1, w * 0.8);
-  pen.fillStyle = "#fff3b0"; // headlights
-  pen.fillRect(l / 2 - 0.25, -w / 2 + 0.1, 0.25, 0.45);
-  pen.fillRect(l / 2 - 0.25, w / 2 - 0.55, 0.25, 0.45);
-  pen.restore();
-}
-
 // ---------- The mini-map ----------
 
 const mini = document.getElementById("minimap");
@@ -556,16 +555,31 @@ drawCity();
 function drawMiniMap() {
   // Copy the part of the city around the car.
   const size = MINI_RANGE * CITY_SCALE;
-  const x = (car.x - MAP.bounds.minX) * CITY_SCALE - size / 2;
-  const y = (car.y - MAP.bounds.minY) * CITY_SCALE - size / 2;
+  const x = (player.x - MAP.bounds.minX) * CITY_SCALE - size / 2;
+  const y = (player.y - MAP.bounds.minY) * CITY_SCALE - size / 2;
   miniPen.fillStyle = "#39444a"; // shows past the edge of the map
   miniPen.fillRect(0, 0, MINI_SIZE, MINI_SIZE);
   miniPen.drawImage(city, x, y, size, size, 0, 0, MINI_SIZE, MINI_SIZE);
 
+  // Mark the vehicle you left behind. If it's too far away, the mark waits at the edge.
+  if (player.onFoot && lastCar && parked.includes(lastCar)) {
+    const scale = MINI_SIZE / MINI_RANGE;
+    const edge = MINI_SIZE / 2 - 8;
+    const markX = Math.max(-edge, Math.min(edge, (lastCar.x - player.x) * scale));
+    const markY = Math.max(-edge, Math.min(edge, (lastCar.y - player.y) * scale));
+    miniPen.fillStyle = "#ffd23c";
+    miniPen.strokeStyle = "#1f2d28";
+    miniPen.lineWidth = 2;
+    miniPen.beginPath();
+    miniPen.arc(MINI_SIZE / 2 + markX, MINI_SIZE / 2 + markY, 6, 0, Math.PI * 2);
+    miniPen.fill();
+    miniPen.stroke();
+  }
+
   // Draw an arrow in the middle, pointing the way the car is facing.
   miniPen.save();
   miniPen.translate(MINI_SIZE / 2, MINI_SIZE / 2);
-  miniPen.rotate(car.angle);
+  miniPen.rotate(player.angle);
   miniPen.beginPath();
   miniPen.moveTo(11, 0);
   miniPen.lineTo(-8, 7);
@@ -594,6 +608,7 @@ function loop(now) {
     updateLights(time);
     updateResponder(time);
     updateTraffic(time);
+    updateParked();
   }
   draw();
   drawMiniMap();
