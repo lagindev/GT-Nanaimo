@@ -163,6 +163,16 @@ canvas {
   margin: 0;
 }
 
+/* The writing on the About page. */
+#menu-about p {
+  margin: 0;
+  line-height: 1.5;
+}
+
+.menu-page a {
+  color: #8fd6b4;
+}
+
 .menu-page table {
   border-collapse: collapse;
   margin-bottom: 8px;

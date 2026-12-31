@@ -3,9 +3,11 @@
 const menu = document.getElementById("menu");
 const mainPage = document.getElementById("menu-main");
 const controlsPage = document.getElementById("menu-controls");
+const aboutPage = document.getElementById("menu-about");
 const resumeButton = document.getElementById("resume");
 const loadButton = document.getElementById("load");
 const backButton = document.getElementById("back");
+const aboutBackButton = document.getElementById("about-back");
 const menuMessage = document.getElementById("menu-message");
 
 // The name of our saved game on the browser's notepad (localStorage).
@@ -43,6 +45,7 @@ function toggleMenu() {
 
 function showMainPage() {
   controlsPage.hidden = true;
+  aboutPage.hidden = true;
   mainPage.hidden = false;
   resumeButton.focus();
 }
@@ -51,6 +54,12 @@ function showControlsPage() {
   mainPage.hidden = true;
   controlsPage.hidden = false;
   backButton.focus();
+}
+
+function showAboutPage() {
+  mainPage.hidden = true;
+  aboutPage.hidden = false;
+  aboutBackButton.focus();
 }
 
 // ---------- Saving and loading ----------
@@ -103,3 +112,5 @@ document.getElementById("save").addEventListener("click", saveGame);
 loadButton.addEventListener("click", loadGame);
 document.getElementById("controls").addEventListener("click", showControlsPage);
 backButton.addEventListener("click", showMainPage);
+document.getElementById("about").addEventListener("click", showAboutPage);
+aboutBackButton.addEventListener("click", showMainPage);
