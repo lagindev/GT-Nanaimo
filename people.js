@@ -1,8 +1,13 @@
-// This file runs the people left behind when you take their vehicle.
-// They stand there in shock, get off the road, then wander around.
+// This file runs the pedestrians, and the drivers left behind when you take their vehicle.
+// They stay off the road, and jump out of the way when you drive at them.
 
 // ---------- Settings: change these numbers and see what happens! ----------
 
+const PEDESTRIAN_COUNT = 40;  // the most people at one time (0 turns pedestrians off)
+const SEE_DISTANCE = 16;      // how far away they notice you driving at them, in metres
+const SLOWEST_REACTION = 0.9; // some people take this many seconds to react, and others are quicker
+const JUMP_SPEED = 5.5;       // how fast they jump aside, in metres per second
+const SQUISH_SPEED = 6;       // hitting someone slower than this just pushes them (6 is about 22 km/h)
 const SHOCK_TIME = 2.5;       // seconds they stand still after losing their vehicle
 const STROLL_SPEED = 1.4;     // how fast they wander, in metres per second
 const HURRY_SPEED = 3;        // how fast they get off the road
@@ -13,6 +18,7 @@ const HAIR_COLORS = ["#2a1c14", "#5a3a22", "#a8763e", "#c9c4bb", "#111111"];
 const STROLL_TURNS = [0, 0.4, -0.4, 0.8, -0.8, 1.2, -1.2];
 
 let people = [];
+let fillStreets = true;       // At the start, people may appear on the screen too.
 
 function pickOne(list) {
   return list[Math.floor(Math.random() * list.length)];
@@ -22,11 +28,97 @@ function pickOne(list) {
 function leaveDriverBehind(vehicle) {
   const door = findDoor(vehicle);
   if (door === null) return;
-  const driver = makePerson(door.x, door.y, Math.atan2(vehicle.y - door.y, vehicle.x - door.x));
-  driver.shirt = pickOne(CLOTHES_COLORS);
-  driver.hair = pickOne(HAIR_COLORS);
+  const driver = makePedestrian(door.x, door.y, Math.atan2(vehicle.y - door.y, vehicle.x - door.x));
   driver.waiting = SHOCK_TIME;
   people.push(driver);
+}
+
+function makePedestrian(x, y, angle) {
+  const person = makePerson(x, y, angle);
+  person.shirt = pickOne(CLOTHES_COLORS);
+  person.hair = pickOne(HAIR_COLORS);
+  person.reaction = 0.1 + Math.random() * (SLOWEST_REACTION - 0.1);
+  person.noticed = 0; // how long they've been watching you come at them
+  person.jumping = 0; // counts down while they jump aside
+  return person;
+}
+
+// Add someone beside a random street nearby.
+function tryToAddPedestrian() {
+  const road = near.roads[Math.floor(Math.random() * near.roads.length)];
+  if (!road || !road.kmh || road.kmh >= 80) return; // nobody walks beside the highway
+  const from = Math.floor(Math.random() * (road.p.length / 2 - 1));
+  const step = makeStep(road, from, from + 1);
+  const along = Math.random() * Math.hypot(step.endX - step.x, step.endY - step.y);
+  const across = (road.w / 2 + ROAD_EDGE + 0.2 + Math.random() * 1.5) * (Math.random() < 0.5 ? 1 : -1);
+  const x = step.x + step.dx * along - step.dy * across;
+  const y = step.y + step.dy * along + step.dx * across;
+
+  const off = distanceOffScreen(x, y);
+  if (off > 50 || (off < 5 && !fillStreets)) return;
+  if (people.some((person) => Math.hypot(person.x - x, person.y - y) < 4)) return;
+  if (isOnStreet(x, y) || !canStand(x, y, allVehicles())) return;
+  const angle = Math.atan2(step.dy, step.dx) + (Math.random() < 0.5 ? Math.PI : 0);
+  people.push(makePedestrian(x, y, angle));
+}
+
+// Which way does the closest street go? The answer is the direction most like the one we're facing.
+function streetDirection(person) {
+  let nearest = 25;
+  let direction = person.angle;
+  for (const road of near.roads) {
+    if (!road.kmh || person.x < road.left - 25 || person.x > road.right + 25) continue;
+    if (person.y < road.top - 25 || person.y > road.bottom + 25) continue;
+    for (let i = 0; i < road.p.length / 2 - 1; i++) {
+      const piece = { p: road.p.slice(i * 2, i * 2 + 4) };
+      const distance = distanceToLine(piece, person.x, person.y);
+      if (distance >= nearest) continue;
+      nearest = distance;
+      direction = Math.atan2(piece.p[3] - piece.p[1], piece.p[2] - piece.p[0]);
+    }
+  }
+  return Math.cos(direction - person.angle) < 0 ? direction + Math.PI : direction;
+}
+
+// ---------- Jumping out of the way ----------
+
+// Is the player driving at this person? If so, they jump aside once they've reacted.
+// The answer is true while they're in the air.
+function jumpAside(person, time) {
+  if (person.jumping > 0) {
+    person.jumping -= time;
+    const x = person.x + Math.cos(person.angle) * JUMP_SPEED * time;
+    const y = person.y + Math.sin(person.angle) * JUMP_SPEED * time;
+    if (canStand(x, y, [])) {
+      person.x = x;
+      person.y = y;
+    }
+    return true;
+  }
+
+  const way = player.speed < 0 ? player.angle + Math.PI : player.angle;
+  const gapX = person.x - player.x;
+  const gapY = person.y - player.y;
+  const ahead = gapX * Math.cos(way) + gapY * Math.sin(way);
+  const side = -gapX * Math.sin(way) + gapY * Math.cos(way); // more than 0 is to the right
+  const inDanger = !player.onFoot && splashTime <= 0 && Math.abs(player.speed) > 3 &&
+    ahead > 0 && ahead < SEE_DISTANCE && Math.abs(side) < player.width / 2 + 1;
+  person.noticed = inDanger ? person.noticed + time : 0;
+  if (person.noticed <= person.reaction) return false;
+
+  // Jump to the closer side. If there's a wall there, try the other one.
+  const closer = side >= 0 ? 1 : -1;
+  for (const direction of [closer, -closer]) {
+    const angle = way + (direction * Math.PI) / 2;
+    if (!canStand(person.x + Math.cos(angle) * 2, person.y + Math.sin(angle) * 2, [])) continue;
+    person.angle = angle;
+    person.jumping = 0.45;
+    person.noticed = 0;
+    person.waiting = 1.5; // They need a moment afterward.
+    person.wayOff = null;
+    return true;
+  }
+  return false;
 }
 
 // ---------- Staying off the road ----------
@@ -62,6 +154,7 @@ function vehiclesToAvoid() {
 
 // Stand for a while, or walk around. Officers who lost their car use this too.
 function wander(person, time) {
+  person.onStreet = isOnStreet(person.x, person.y); // Drivers stop for people on the street.
   person.waiting = Math.max(0, (person.waiting || 0) - time);
   if (person.waiting > 0) {
     person.speed = 0;
@@ -69,7 +162,7 @@ function wander(person, time) {
   }
 
   // On the street? Then get off it before doing anything else.
-  if (isOnStreet(person.x, person.y)) {
+  if (person.onStreet) {
     if (!person.wayOff) person.wayOff = findWayOffStreet(person);
     const goal = person.wayOff;
     const direction = goal ? Math.atan2(goal.y - person.y, goal.x - person.x) : person.angle;
@@ -97,9 +190,10 @@ function wander(person, time) {
   // Pick a new direction every few seconds, and stop for a rest sometimes.
   person.strollTime = (person.strollTime || 0) - time;
   if (person.strollTime <= 0) {
-    person.strollTime = 3 + Math.random() * 6;
-    person.heading = person.angle + (Math.random() - 0.5) * 2.5;
-    if (Math.random() < 0.3) person.waiting = 1 + Math.random() * 2;
+    person.strollTime = 4 + Math.random() * 8;
+    person.heading = streetDirection(person);
+    if (Math.random() < 0.15) person.heading += Math.PI; // Turn back sometimes.
+    if (Math.random() < 0.2) person.waiting = 1 + Math.random() * 2;
   }
   // The last part means "never step onto the street".
   if (walk(person, person.heading, STROLL_SPEED, time, STROLL_TURNS, vehiclesToAvoid(), isOnStreet)) {
@@ -113,20 +207,31 @@ function wander(person, time) {
 
 // game.js calls this about 60 times a second.
 function updatePeople(time) {
-  for (const person of people) wander(person, time);
-  people = people.filter((person) => distanceOffScreen(person.x, person.y) < 20);
+  const tries = fillStreets ? 400 : 3;
+  for (let i = 0; i < tries && people.length < PEDESTRIAN_COUNT; i++) tryToAddPedestrian();
+  fillStreets = false;
+
+  for (const person of people) {
+    if (!jumpAside(person, time)) wander(person, time);
+  }
+  people = people.filter((person) => distanceOffScreen(person.x, person.y) < 60);
 }
 
 // Everyone on foot who isn't the player.
 function everyoneOnFoot() {
-  return people.concat(officers);
+  return people.concat(officers, crewOnFoot());
 }
 
-// game.js calls this while the player is driving. People jump out of the way!
+// game.js calls this while the player is driving. Slow bumps push people aside, but fast ones squish them.
 function dodgePlayer() {
   if (Math.abs(player.speed) < 0.5) return;
   for (const person of everyoneOnFoot()) {
     if (!vehiclesTouch(person, player)) continue;
+    // Officers and rescue crews are always quick enough to get away.
+    if (people.includes(person) && Math.abs(player.speed) > SQUISH_SPEED) {
+      squish(person);
+      continue;
+    }
     const rightX = -Math.sin(player.angle);
     const rightY = Math.cos(player.angle);
     const side = (person.x - player.x) * rightX + (person.y - player.y) * rightY >= 0 ? 1 : -1;

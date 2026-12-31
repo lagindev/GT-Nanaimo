@@ -338,12 +338,13 @@ function updateResponder(time) {
     driveResponder(responder, time);
     // After a while, let the siren fade away once it's off the screen.
     responder.age += time;
-    if (!isChaser(responder) && responder.age > LONGEST_TRIP && distanceOffScreen(responder.x, responder.y) > 10) {
+    if (!isChaser(responder) && !responder.scene && responder.age > LONGEST_TRIP && distanceOffScreen(responder.x, responder.y) > 10) {
       responder.fade -= time / 3;
     }
   }
   responders = responders.filter(function (responder) {
     if (isChaser(responder)) return true; // It never gives up during a chase.
+    if (responder.scene) return distanceOffScreen(responder.x, responder.y) < RESCUE_RANGE;
     if (responder.empty) return true; // It has to wait for its officer.
     const atTheEnd = !responder.trail && responder.ending && responder.along >= responder.planned;
     const tooFar = distanceOffScreen(responder.x, responder.y) > SIREN_FADE + 20;

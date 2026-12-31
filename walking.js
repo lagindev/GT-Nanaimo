@@ -212,8 +212,8 @@ function getIn(vehicle) {
   playDoor();
   if (isPoliceCar(vehicle)) {
     if (!isParked) loseCruiser(vehicle); // officers.js leaves its officer behind
-    wantedForPoliceCar();
-  } else if (!isParked) {
+    wantedToMax();
+  } else if (!isParked && !vehicle.empty) {
     leaveDriverBehind(vehicle);
   }
 }
@@ -325,7 +325,8 @@ function drawPerson(person, shirt, hat) {
 }
 
 function drawPeople() {
-  for (const person of people) drawPerson(person, person.shirt, person.hair);
+  patients.forEach(drawPatient);
+  for (const person of people.concat(crewOnFoot())) drawPerson(person, person.shirt, person.hair);
   for (const officer of officers) drawPerson(officer, "#1f3f7a", "#101a2b");
   if (player.onFoot) drawPerson(player, SHIRT_COLOR, "#5a3a22");
 }

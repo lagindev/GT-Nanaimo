@@ -257,6 +257,12 @@ function playFootstep(running) {
   playBurst("lowpass", pitch, 90, running ? 0.45 : 0.28, 0.08);
 }
 
+// A cartoon "splat!"
+function playSquish() {
+  playBurst("lowpass", 900, 70, 1.4, 0.25);
+  playBurst("bandpass", 500, 1600, 0.6, 0.18);
+}
+
 // A car door: a click, then a thump.
 function playDoor() {
   playBurst("bandpass", 1500, 700, 0.35, 0.05);

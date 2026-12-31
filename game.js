@@ -244,6 +244,11 @@ function hasCrashed(vehicle) {
 // We check six points around the vehicle. How many are touching something?
 function countCrashes(vehicle) {
   let count = 0;
+  // Skip the buildings that are too far away to touch.
+  const reach = vehicle.length;
+  const buildings = near.buildings.filter(function (b) {
+    return b.right > vehicle.x - reach && b.left < vehicle.x + reach && b.bottom > vehicle.y - reach && b.top < vehicle.y + reach;
+  });
   const cos = Math.cos(vehicle.angle);
   const sin = Math.sin(vehicle.angle);
   for (const along of [-0.5, 0, 0.5]) {
@@ -251,7 +256,7 @@ function countCrashes(vehicle) {
       const x = vehicle.x + cos * along * vehicle.length - sin * across * vehicle.width;
       const y = vehicle.y + sin * along * vehicle.length + cos * across * vehicle.width;
       const offMap = x < MAP.bounds.minX || x > MAP.bounds.maxX || y < MAP.bounds.minY || y > MAP.bounds.maxY;
-      if (offMap || isInsideAny(near.buildings, x, y)) count = count + 1;
+      if (offMap || isInsideAny(buildings, x, y)) count = count + 1;
     }
   }
   return count;
@@ -643,6 +648,7 @@ function loop(now) {
     updateTraffic(time);
     updateParked(time);
     updatePeople(time);
+    updateRescue(time);
   }
   draw();
   drawMiniMap();

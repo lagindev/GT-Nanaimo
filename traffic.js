@@ -240,6 +240,8 @@ function resetTraffic() {
   responders = [];
   officers = [];
   people = [];
+  fillStreets = true;
+  stopRescue();
   stopChase();
 }
 
@@ -467,7 +469,9 @@ function driveVehicle(vehicle, time) {
   // Slow down for the player and for other traffic.
   if (splashTime <= 0) speed = Math.min(speed, safeSpeedBehind(vehicle, player));
   speed = passParked(vehicle, speed, time);
-  for (const person of everyoneOnFoot()) speed = Math.min(speed, safeSpeedBehind(vehicle, person));
+  for (const person of everyoneOnFoot().concat(patients)) {
+    if (person.onStreet !== false) speed = Math.min(speed, safeSpeedBehind(vehicle, person));
+  }
   let jammed = false;
   for (const other of traffic) {
     if (other === vehicle || !other.road) continue;

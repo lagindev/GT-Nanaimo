@@ -38,7 +38,7 @@ function isChasing() {
 
 // Is this police car after the player? The answer is false if it's on its way home.
 function isChaser(responder) {
-  return responder.trail !== null && !responder.leaving;
+  return responder.trail !== null && !responder.leaving && !responder.scene;
 }
 
 // ---------- Bumping into a first responder ----------
@@ -94,8 +94,8 @@ function addStar() {
   chaseTime = CHASE_TIME;
 }
 
-// Taking a police car means the most stars there are, right away!
-function wantedForPoliceCar() {
+// Taking a police car, or squishing someone, means the most stars there are right away!
+function wantedToMax() {
   wantedLevel = MAX_WANTED;
   chaseTime = CHASE_TIME;
   calmTime = 0;
@@ -180,7 +180,19 @@ function addToTrail(trail) {
 function chooseChaseTarget(responder, buildings) {
   const trail = responder.trail;
   addToTrail(trail);
+  trimTrail(responder, buildings);
 
+  // Close to the player? Then drive right at them.
+  const playerDistance = Math.hypot(player.x - responder.x, player.y - responder.y);
+  if (splashTime <= 0 && playerDistance < 40 && isClearTo(responder, player, buildings)) {
+    trail.splice(0, trail.length - 1); // We don't need the old trail any more.
+    return player;
+  }
+  return aimAlongTrail(responder);
+}
+
+function trimTrail(responder, buildings) {
+  const trail = responder.trail;
   // Forget the part of the trail we've already passed. If the player doubled back past us,
   // skip straight to the newest part. Otherwise, use the nearest of the next few places.
   let reached = 0;
@@ -199,15 +211,11 @@ function chooseChaseTarget(responder, buildings) {
     }
   }
   trail.splice(0, reached);
+}
 
-  // Close to the player? Then drive right at them.
-  const playerDistance = Math.hypot(player.x - responder.x, player.y - responder.y);
-  if (splashTime <= 0 && playerDistance < 40 && isClearTo(responder, player, buildings)) {
-    trail.splice(0, trail.length - 1); // We don't need the old trail any more.
-    return player;
-  }
-
-  // Otherwise, aim for a place a little way along the trail.
+// Aim for a place a little way along the trail.
+function aimAlongTrail(responder) {
+  const trail = responder.trail;
   const lookAhead = responder.onFoot ? 2.5 : Math.max(8, responder.speed * 0.5);
   return trail.find(function (place) {
     return Math.hypot(place.x - responder.x, place.y - responder.y) > lookAhead;
@@ -312,7 +320,13 @@ function driveChase(responder, time) {
   // The nearby lists are made around the player. Far away from there, just trust the trail.
   const canCheck = Math.hypot(responder.x - player.x, responder.y - player.y) < 180;
 
-  const target = isChaser(responder) ? chooseChaseTarget(responder, buildings) : returnToRoad(responder);
+  let target;
+  if (responder.scene) {
+    trimTrail(responder, buildings); // An ambulance or fire truck on its way to help (see rescue.js).
+    target = aimAlongTrail(responder);
+  } else {
+    target = isChaser(responder) ? chooseChaseTarget(responder, buildings) : returnToRoad(responder);
+  }
   if (target === null) return;
   const gapX = target.x - responder.x;
   const gapY = target.y - responder.y;
@@ -340,6 +354,11 @@ function driveChase(responder, time) {
   // Go fast, but slow down for sharp turns, grass, and things in the way.
   let turn = turnBetween(responder.angle, direction);
   let speed = isChaser(responder) ? CHASE_SPEED : 15;
+  if (responder.scene) {
+    // Hurry, but stop before reaching the patient.
+    const left = Math.hypot(responder.scene.x - responder.x, responder.scene.y - responder.y) - responder.scene.gap;
+    speed = Math.min(RESPONDER_SPEED, Math.sqrt(2 * 9 * Math.max(0, left)));
+  }
   speed = Math.min(speed, Math.max(6, 9 / Math.max(0.01, Math.abs(turn))));
   if (canCheck && !findRoad(responder.x, responder.y)) speed = Math.min(speed, CHASE_OFF_ROAD);
   if (space < reach) speed = Math.min(speed, Math.sqrt(9 + 2 * 14 * space));
@@ -400,22 +419,22 @@ function driveChase(responder, time) {
 
 // ---------- Calling for backup ----------
 
-// Find a way for a police car to reach the player, starting just off the screen.
-// We search outward from the player, one road at a time, always going to the closest place next.
+// Find a way to reach a place, starting just off the screen. "reach" is how far it can be from a road.
+// We search outward from the place, one road at a time, always going to the closest place next.
 // The answer is a list of points to follow, or null if there's no way there.
-function findWayToPlayer() {
-  // Which piece of road is the player on?
+function findWayTo(target, reach) {
+  // Which piece of road is closest?
   let start = null;
   for (const road of near.roads) {
     if (!road.kmh) continue;
     for (let i = 0; i < road.p.length / 2 - 1; i++) {
       const step = makeStep(road, i, i + 1);
       const length = Math.hypot(step.endX - step.x, step.endY - step.y);
-      const along = Math.max(0, Math.min(length, (player.x - step.x) * step.dx + (player.y - step.y) * step.dy));
+      const along = Math.max(0, Math.min(length, (target.x - step.x) * step.dx + (target.y - step.y) * step.dy));
       const x = step.x + step.dx * along;
       const y = step.y + step.dy * along;
-      const distance = Math.hypot(player.x - x, player.y - y);
-      if (distance < (player.onFoot ? 80 : 20) && (!start || distance < start.distance)) start = { road, i, x, y, distance };
+      const distance = Math.hypot(target.x - x, target.y - y);
+      if (distance < reach && (!start || distance < start.distance)) start = { road, i, x, y, distance };
     }
   }
   if (!start) return null;
@@ -473,12 +492,12 @@ function findWayToPlayer() {
     }
     place = place.next;
   }
-  trail.push({ x: player.x, y: player.y });
+  trail.push({ x: target.x, y: target.y });
   return trail;
 }
 
 function sendBackup() {
-  const trail = findWayToPlayer();
+  const trail = findWayTo(player, player.onFoot ? 80 : 20);
   if (trail === null || trail.length < 4) return false;
   const angle = Math.atan2(trail[3].y - trail[0].y, trail[3].x - trail[0].x);
   const police = newResponder(RESPONDER_TYPES[0], trail[0].x, trail[0].y, angle);
@@ -509,6 +528,7 @@ function updateChase(time) {
       stopChase();
       calmTime = 5;
       for (const responder of responders) {
+        if (responder.scene) continue; // It still has someone to help.
         responder.leaving = true; // Time to go home.
         responder.age = LONGEST_TRIP;
       }
