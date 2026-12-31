@@ -329,7 +329,7 @@ function update(time) {
     safe = before;
   }
 
-  dodgePlayer(); // officers.js moves any officers out of the way
+  dodgePlayer(); // people.js moves anyone on foot out of the way
 
   // The tires screech on pavement when the car brakes hard or turns at high speed.
   const braking = (keys.Space && Math.abs(player.speed) > 5) || (down && player.speed > 5);
@@ -609,6 +609,7 @@ function loop(now) {
     updateResponder(time);
     updateTraffic(time);
     updateParked(time);
+    updatePeople(time);
   }
   draw();
   drawMiniMap();

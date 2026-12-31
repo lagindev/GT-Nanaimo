@@ -8,6 +8,7 @@ const GET_OUT_DISTANCE = 18;  // officers get out when they're this close to you
 const GET_OUT_TIME = 1.5;     // seconds it takes an officer to get out and start running
 const GRAB_DISTANCE = 1.4;    // how close an officer must be to grab you
 const GRAB_TIME = 0.3;        // how many seconds they must stay that close
+const GETAWAY_TIME = 1.5;     // you always get at least this long to drive off in a police car
 const LOST_TIME = 10;         // a police car that's this many seconds out of view is replaced
 
 const OFFICER_TURNS = [0, 0.4, 0.8, 1.2, 1.6, 2, -0.4, -0.8, -1.2, -1.6, -2];
@@ -43,18 +44,19 @@ function letOfficerOut(cruiser) {
   playDoor();
 }
 
-// The player has taken this police car. If the officer was still inside, out they come!
+// The player has taken this police car. Its officer is left standing in the road.
 function loseCruiser(cruiser) {
-  const owner = officers.find((officer) => officer.cruiser === cruiser);
-  if (owner) {
-    owner.cruiser = null;
-  } else if (!parked.includes(cruiser) && cruiser.fade !== undefined) {
+  let owner = officers.find((officer) => officer.cruiser === cruiser);
+  if (!owner) {
+    // The officer was still inside, so out they come!
     const door = findDoor(cruiser);
-    if (door) {
-      addOfficer(cruiser, door);
-      officers[officers.length - 1].cruiser = null;
-    }
+    if (door === null) return;
+    addOfficer(cruiser, door);
+    owner = officers[officers.length - 1];
   }
+  owner.cruiser = null;
+  owner.waiting = SHOCK_TIME;
+  caughtTime = Math.min(caughtTime, BUSTED_AFTER - GETAWAY_TIME);
 }
 
 function getBackIn(officer) {
@@ -97,7 +99,9 @@ function runToCruiser(officer, time) {
 function run(officer, target, time) {
   const direction = Math.atan2(target.y - officer.y, target.x - officer.x);
   // After being stuck for a while, climb over any vehicles in the way.
-  const vehicles = officer.stuck > 1.5 ? [] : allVehicles();
+  const vehicles = officer.stuck > 1.5 ? [] : vehiclesToAvoid();
+  // Stop beside the player's door, instead of running into the car.
+  if (target === player && !player.onFoot && distanceToVehicle(player, officer.x, officer.y) < 1) return;
   const x = officer.x;
   const y = officer.y;
   const distance = Math.hypot(target.x - x, target.y - y);
@@ -113,12 +117,6 @@ function run(officer, target, time) {
   } else {
     officer.stuck = Math.max(0, officer.stuck - time);
   }
-}
-
-// The chase is over and their car is gone, so it's a long walk back to the station.
-function walkAway(officer, time) {
-  const direction = Math.atan2(officer.y - player.y, officer.x - player.x);
-  walk(officer, direction, WALK_SPEED, time, OFFICER_TURNS, allVehicles());
 }
 
 // ---------- Every moment ----------
@@ -137,10 +135,10 @@ function updateOfficers(time) {
     officer.stunned = Math.max(0, officer.stunned - time);
     officer.speed = 0;
     if (officer.stunned > 0) continue;
-    if (isChasing() && !drivingOff) runAfterPlayer(officer, time);
-    else if (officer.cruiser) runToCruiser(officer, time);
-    else if (isChasing()) runAfterPlayer(officer, time); // Their car is gone, so they run after you anyway.
-    else walkAway(officer, time);
+    // Officers who lost their car give up, unless they see you on foot again.
+    if (!canCatchPlayer(officer)) wander(officer, time);
+    else if (isChasing() && !drivingOff) runAfterPlayer(officer, time);
+    else runToCruiser(officer, time);
   }
 
   officers = officers.filter(function (officer) {
@@ -162,28 +160,15 @@ function updateOfficers(time) {
   backupsToSend += lost.length;
 }
 
+// Officers whose car was taken can't stop you while you're driving.
+function canCatchPlayer(officer) {
+  if (officer.cruiser) return true;
+  return isChasing() && player.onFoot && !(officer.waiting > 0);
+}
+
 // Is an officer close enough to grab the player?
 function officerIsWithin(distance) {
   return officers.some(function (officer) {
-    return officer.stunned <= 0 && Math.hypot(player.x - officer.x, player.y - officer.y) < distance;
+    return canCatchPlayer(officer) && officer.stunned <= 0 && Math.hypot(player.x - officer.x, player.y - officer.y) < distance;
   });
-}
-
-// game.js calls this while the player is driving. Officers jump out of the way!
-function dodgePlayer() {
-  for (const officer of officers) {
-    if (!vehiclesTouch(officer, player)) continue;
-    const rightX = -Math.sin(player.angle);
-    const rightY = Math.cos(player.angle);
-    const side = (officer.x - player.x) * rightX + (officer.y - player.y) * rightY >= 0 ? 1 : -1;
-    for (const direction of [side, -side]) {
-      const x = player.x + rightX * direction * (player.width / 2 + 1.2);
-      const y = player.y + rightY * direction * (player.width / 2 + 1.2);
-      if (!canStand(x, y, [])) continue;
-      officer.x = x;
-      officer.y = y;
-      break;
-    }
-    officer.stunned = 1;
-  }
 }

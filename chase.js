@@ -522,7 +522,9 @@ function updateChase(time) {
 // Have the police caught the player?
 function checkBusted(time) {
   // Staying still near the police gets you busted, in a vehicle or on foot.
-  const isClose = officers.some((officer) => Math.hypot(player.x - officer.x, player.y - officer.y) < BUSTED_DISTANCE) || responders.some(function (police) {
+  const isClose = officers.some(function (officer) {
+    return canCatchPlayer(officer) && Math.hypot(player.x - officer.x, player.y - officer.y) < BUSTED_DISTANCE;
+  }) || responders.some(function (police) {
     return isChaser(police) && !police.empty && police.stunned <= 0 && Math.hypot(player.x - police.x, player.y - police.y) < BUSTED_DISTANCE;
   });
   const canCatch = isClose && splashTime <= 0 && Math.abs(player.speed) < BUSTED_SPEED;

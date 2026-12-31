@@ -41,7 +41,8 @@ function canStand(x, y, vehicles) {
 
 // Take a small step. If something is in the way, try to slide around it.
 // "turns" is a list of directions to try, compared with the one we want.
-function walk(person, direction, speed, time, turns, vehicles) {
+// "isForbidden" is only for people who must stay off the street (see people.js).
+function walk(person, direction, speed, time, turns, vehicles, isForbidden) {
   // Ignore anything we're already touching, so nobody gets stuck.
   const nearby = vehicles.filter(function (vehicle) {
     return Math.hypot(vehicle.x - person.x, vehicle.y - person.y) < 9 && !vehiclesTouch(vehicle, person);
@@ -50,7 +51,7 @@ function walk(person, direction, speed, time, turns, vehicles) {
     const angle = direction + turn * person.side;
     const x = person.x + Math.cos(angle) * speed * time;
     const y = person.y + Math.sin(angle) * speed * time;
-    if (canStand(x, y, nearby)) {
+    if (canStand(x, y, nearby) && !(isForbidden && isForbidden(x, y))) {
       person.x = x;
       person.y = y;
       person.angle = angle;
@@ -185,8 +186,10 @@ function getIn(vehicle) {
   }
   playDoor();
   if (isPoliceCar(vehicle)) {
-    loseCruiser(vehicle); // its officer has to chase on foot
+    if (!isParked) loseCruiser(vehicle); // officers.js leaves its officer behind
     wantedForPoliceCar();
+  } else if (!isParked) {
+    leaveDriverBehind(vehicle);
   }
 }
 
@@ -297,6 +300,7 @@ function drawPerson(person, shirt, hat) {
 }
 
 function drawPeople() {
+  for (const person of people) drawPerson(person, person.shirt, person.hair);
   for (const officer of officers) drawPerson(officer, "#1f3f7a", "#101a2b");
   if (player.onFoot) drawPerson(player, SHIRT_COLOR, "#5a3a22");
 }

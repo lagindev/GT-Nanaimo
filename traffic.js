@@ -239,6 +239,7 @@ function resetTraffic() {
   fillView = traffic.length === 0;
   responders = [];
   officers = [];
+  people = [];
   stopChase();
 }
 
@@ -367,7 +368,7 @@ function safeSpeedBehind(vehicle, other) {
   const sameWay = Math.cos(other.angle - vehicle.angle); // 1 is the same way, -1 is head-on
   if (ahead <= 0 || ahead > 80) return Infinity;
   // Vehicles in the oncoming lane aren't in our way, unless they've moved over or been left there.
-  if (other !== player && !other.passing && !parked.includes(other) && sameWay < -0.5) return Infinity;
+  if (other !== player && !other.passing && !other.onFoot && !parked.includes(other) && sameWay < -0.5) return Infinity;
 
   // A vehicle that's sideways to us blocks more of our lane.
   const turned = Math.abs(Math.sin(other.angle - vehicle.angle));
@@ -465,6 +466,7 @@ function driveVehicle(vehicle, time) {
   // Slow down for the player and for other traffic.
   if (splashTime <= 0) speed = Math.min(speed, safeSpeedBehind(vehicle, player));
   speed = passParked(vehicle, speed, time);
+  for (const person of everyoneOnFoot()) speed = Math.min(speed, safeSpeedBehind(vehicle, person));
   let jammed = false;
   for (const other of traffic) {
     if (other === vehicle || !other.road) continue;
