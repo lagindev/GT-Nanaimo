@@ -5,6 +5,8 @@
 
 const WALK_SPEED = 3;         // metres per second
 const RUN_SPEED = 6.5;        // your speed while holding Shift (OFFICER_SPEED is in officers.js)
+const TURN_SPEED = 9;         // how quickly you turn on foot (bigger is snappier)
+const RUN_POINTER = 220;      // you run when the mouse is this many pixels away from you
 const EXIT_SPEED = 6;         // you can only get out when you're slower than this (6 is about 22 km/h)
 const HEAD_START = 1.5;       // seconds after getting out when officers can't grab you
 const HEAD_START_WAIT = 10;   // seconds before you can have another head start
@@ -12,6 +14,7 @@ const ENTER_SPEED = 4;        // you can only get into vehicles slower than this
 const ENTER_DISTANCE = 3;     // how close you must be to get in, in metres
 const SHIRT_COLOR = "#ffd23c";
 const PERSON_SIZE = 1.5;      // people are drawn bigger than real life, so you can see them
+const SQUEEZE_PATIENCE = 15;  // seconds before a stuck driver scrapes past it anyway
 const PASS_PATIENCE = 2;      // seconds before drivers go around a vehicle you left on the road
 
 const hintBox = document.getElementById("hint");
@@ -25,7 +28,7 @@ let nextHeadStartIn = 0;
 // ---------- Moving on foot ----------
 
 function makePerson(x, y, angle) {
-  return { onFoot: true, x: x, y: y, angle: angle, speed: 0, length: 0.7, width: 0.7, steps: 0, side: 1 };
+  return { onFoot: true, x: x, y: y, angle: angle, speed: 0, length: 0.7, width: 0.7, steps: 0, side: 1, heading: null };
 }
 
 // Every vehicle there is, except the one you're driving.
@@ -64,18 +67,40 @@ function walk(person, direction, speed, time, turns, vehicles, isForbidden) {
   return false;
 }
 
-// game.js calls this instead of driving, while the player is on foot.
-function updateWalking(time) {
+// Which way does the player want to go, and are they running?
+// The answer is null if they're standing still.
+function chooseWalk() {
   const right = (keys.ArrowRight || keys.KeyD ? 1 : 0) - (keys.ArrowLeft || keys.KeyA ? 1 : 0);
   const down = (keys.ArrowDown || keys.KeyS ? 1 : 0) - (keys.ArrowUp || keys.KeyW ? 1 : 0);
-  const running = keys.ShiftLeft || keys.ShiftRight;
+  const shift = keys.ShiftLeft || keys.ShiftRight;
+  if (right !== 0 || down !== 0) return { direction: Math.atan2(down, right), running: shift };
 
-  if (right === 0 && down === 0) {
+  // With the mouse, walk toward the pointer. The player is always in the middle of the screen.
+  const gapX = pointer.x - canvas.width / 2;
+  const gapY = pointer.y - canvas.height / 2;
+  const distance = Math.hypot(gapX, gapY);
+  if (!pointer.held || distance < 20) return null;
+  return { direction: Math.atan2(gapY, gapX), running: shift || distance > RUN_POINTER };
+}
+
+// game.js calls this instead of driving, while the player is on foot.
+function updateWalking(time) {
+  const choice = chooseWalk();
+  const running = choice !== null && choice.running;
+
+  if (choice === null) {
     player.speed = 0;
+    player.heading = null;
   } else {
+    // Turn smoothly, so you curve through every direction in between.
+    // When starting off, or turning right around, go that way immediately.
+    const turn = player.heading === null ? Math.PI : turnBetween(player.heading, choice.direction);
+    const mostTurn = TURN_SPEED * time;
+    if (Math.abs(turn) > 2.2 || Math.abs(turn) <= mostTurn) player.heading = choice.direction;
+    else player.heading += Math.sign(turn) * mostTurn;
+
     const before = player.steps;
-    const direction = Math.atan2(down, right);
-    walk(player, direction, running ? RUN_SPEED : WALK_SPEED, time, [0, 0.4, -0.4, 0.8, -0.8, 1.2, -1.2], allVehicles());
+    walk(player, player.heading, running ? RUN_SPEED : WALK_SPEED, time, [0, 0.4, -0.4, 0.8, -0.8, 1.2, -1.2], allVehicles());
     // Play a sound each time a foot lands. Running takes longer steps.
     const stepLength = running ? 2 : 1.3;
     if (Math.floor(player.steps / stepLength) > Math.floor(before / stepLength)) playFootstep(running);
@@ -253,7 +278,7 @@ function passParked(vehicle, speed, time) {
       const side = -(other.x - vehicle.x) * dy + (other.y - vehicle.y) * dx;
       const turned = Math.abs(Math.sin(other.angle - vehicle.angle));
       const across = other.width * Math.sqrt(1 - turned * turned) + other.length * turned;
-      const needed = (vehicle.width + across) / 2 + 0.6;
+      const needed = (vehicle.width + across) / 2 + (vehicle.isTruck ? 1 : 0.6); // long trucks need more room
       vehicle.passing = { around: other, shift: vehicle.shift + (side >= -0.3 ? side - needed : side + needed) };
     }
   }

@@ -136,7 +136,32 @@ window.addEventListener("keyup", function (event) {
 });
 window.addEventListener("blur", function () {
   keys = {};
+  pointer.held = false;
 });
+
+// ---------- Mouse or trackpad ----------
+
+// On foot, hold the button down to walk toward the pointer (see walking.js).
+const pointer = { held: false, x: 0, y: 0 };
+
+function movePointer(event) {
+  pointer.x = event.clientX;
+  pointer.y = event.clientY;
+}
+
+canvas.addEventListener("pointerdown", function (event) {
+  if (menuOpen || event.button !== 0) return; // 0 is the main button
+  startSound();
+  canvas.setPointerCapture(event.pointerId); // so we notice if it's let go outside the window
+  pointer.held = true;
+  movePointer(event);
+});
+canvas.addEventListener("pointermove", movePointer);
+for (const name of ["pointerup", "pointercancel"]) {
+  canvas.addEventListener(name, function () {
+    pointer.held = false;
+  });
+}
 
 function putCar(place) {
   player.x = place.x;
@@ -213,18 +238,23 @@ function isWater(x, y) {
 
 // Is any part of this vehicle touching a building or the edge of the map?
 function hasCrashed(vehicle) {
+  return countCrashes(vehicle) > 0;
+}
+
+// We check six points around the vehicle. How many are touching something?
+function countCrashes(vehicle) {
+  let count = 0;
   const cos = Math.cos(vehicle.angle);
   const sin = Math.sin(vehicle.angle);
   for (const along of [-0.5, 0, 0.5]) {
     for (const across of [-0.5, 0.5]) {
       const x = vehicle.x + cos * along * vehicle.length - sin * across * vehicle.width;
       const y = vehicle.y + sin * along * vehicle.length + cos * across * vehicle.width;
-      if (x < MAP.bounds.minX || x > MAP.bounds.maxX) return true;
-      if (y < MAP.bounds.minY || y > MAP.bounds.maxY) return true;
-      if (isInsideAny(near.buildings, x, y)) return true;
+      const offMap = x < MAP.bounds.minX || x > MAP.bounds.maxX || y < MAP.bounds.minY || y > MAP.bounds.maxY;
+      if (offMap || isInsideAny(near.buildings, x, y)) count = count + 1;
     }
   }
-  return false;
+  return count;
 }
 
 // ---------- Moving the car ----------
@@ -296,6 +326,9 @@ function update(time) {
 
   // Remember where we were, in case we hit something.
   const before = { x: player.x, y: player.y, angle: player.angle };
+  // If we're already overlapping something, let the player drive out of it.
+  const overlapping = allVehicles().filter((vehicle) => vehiclesTouch(vehicle, player));
+  const crashesBefore = countCrashes(player);
 
   // The car can only turn while it's moving.
   const grip = Math.max(-1, Math.min(1, player.speed / 8));
@@ -305,7 +338,7 @@ function update(time) {
   player.x += Math.cos(player.angle) * player.speed * time;
   player.y += Math.sin(player.angle) * player.speed * time;
 
-  const hitVehicle = findHitVehicle();
+  const hitVehicle = findHitVehicle(overlapping);
   if (responders.includes(hitVehicle)) {
     bumpResponder(hitVehicle);
   } else if (hitVehicle && !parked.includes(hitVehicle)) {
@@ -314,7 +347,7 @@ function update(time) {
     honk(hitVehicle);
   }
 
-  if (hasCrashed(player) || hitVehicle) {
+  if (countCrashes(player) > crashesBefore || hitVehicle) {
     playCrash(Math.abs(player.speed));
     // Go back to where we were and bounce a little.
     player.x = before.x;

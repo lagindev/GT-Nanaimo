@@ -265,10 +265,11 @@ function vehiclesTouch(a, b) {
   return true;
 }
 
-// Which vehicle has the player hit? The answer is undefined if there isn't one.
-function findHitVehicle() {
+// Which vehicle has the player just hit? The answer is undefined if there isn't one.
+// "overlapping" is a list of vehicles that don't count, because the player is driving out of them.
+function findHitVehicle(overlapping) {
   return allVehicles().find(function (vehicle) {
-    return vehiclesTouch(vehicle, player);
+    return !overlapping.includes(vehicle) && vehiclesTouch(vehicle, player);
   });
 }
 
@@ -511,14 +512,23 @@ function driveVehicle(vehicle, time) {
   vehicle.braking = speed < vehicle.speed - 0.5 || vehicle.speed < 0.3;
   vehicle.speed = moveToward(vehicle.speed, speed, (speed < vehicle.speed ? 9 : 3) * time);
 
-  // Move, but stop if that would mean driving into the player.
+  // Move, but stop if that would mean driving into the player or a vehicle they left behind.
   const { x, y, angle, frontX, frontY, along } = vehicle;
+  const canHit = parked.filter((other) => !vehiclesTouch(vehicle, other));
   vehicle.along += vehicle.speed * time;
   planAhead(vehicle);
   placeVehicle(vehicle);
   if (splashTime <= 0 && vehiclesTouch(vehicle, player)) {
     Object.assign(vehicle, { x, y, angle, frontX, frontY, along, speed: 0 });
     honk(vehicle);
+  } else if (canHit.some((other) => vehiclesTouch(vehicle, other))) {
+    // After a long wait, squeeze through anyway, so the road doesn't stay blocked forever.
+    vehicle.squeezeWait = (vehicle.squeezeWait || 0) + time;
+    if (vehicle.squeezeWait < SQUEEZE_PATIENCE) {
+      Object.assign(vehicle, { x, y, angle, frontX, frontY, along, speed: 0 });
+    } else {
+      vehicle.squeezeWait = 0;
+    }
   }
 }
 
