@@ -476,8 +476,9 @@ function draw() {
   drawPeople();
   drawSmoke();
 
-  fill(near.buildings, "#b9826a");
-  stroke(near.buildings, "#7d5443", 0.5);
+  const buildings = visible(near.buildings);
+  drawRoofShadows(buildings); // roofs.js
+  drawRoofs(buildings);
 
   drawLights();
 
