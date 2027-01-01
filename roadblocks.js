@@ -41,7 +41,10 @@ function findPlaceToBlock() {
       const place = { x: x + step.dx * d, y: y + step.dy * d };
       if (distanceOffScreen(place.x, place.y) < 12) continue;
       const spots = parkAcross(step, place);
-      if (spots) return { x: place.x, y: place.y, dx: step.dx, dy: step.dy, spots };
+      if (!spots) continue;
+      const barrier = wantedLevel >= CONCRETE_STARS ? planBarrier(step, place) : undefined; // barriers.js
+      if (barrier === null) continue; // Something is in the way of the concrete.
+      return { x: place.x, y: place.y, dx: step.dx, dy: step.dy, spots, barrier };
     }
     travelled += length;
     x = step.endX;
@@ -117,6 +120,7 @@ function setUpRoadblock() {
     cars.push(police);
   }
   roadblock = { x: place.x, y: place.y, dx: place.dx, dy: place.dy, cars, time: ROADBLOCK_TIME, closest: Infinity };
+  if (place.barrier) addBarrier(place.barrier);
   return true;
 }
 

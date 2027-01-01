@@ -532,8 +532,8 @@ function driveChase(responder, time) {
   const buildings = near.buildings.filter(function (b) {
     return b.right > responder.x - 45 && b.left < responder.x + 45 && b.bottom > responder.y - 45 && b.top < responder.y + 45;
   });
-  // If traffic has boxed it in for a while, let it squeeze past. It never goes through other police cars.
-  const vehicles = (responder.stuck > 3 ? responders : allVehicles().concat(patients)).filter(function (vehicle) {
+  // If traffic has boxed it in for a while, let it squeeze past. It never goes through other police cars or concrete.
+  const vehicles = (responder.stuck > 3 ? responders : allVehicles().concat(patients)).concat(concrete).filter(function (vehicle) {
     if (responders.includes(vehicle) && canSqueezePast(responder, vehicle)) return false;
     return vehicle !== responder && Math.hypot(vehicle.x - responder.x, vehicle.y - responder.y) < 45 && !vehiclesTouch(vehicle, responder);
   });
@@ -603,6 +603,7 @@ function driveChase(responder, time) {
     speed = 4 * responder.makeRoom;
   }
   const wantsToMove = speed > 1;
+  if (isInWire(responder)) speed = Math.min(speed, WIRE_SPEED); // barriers.js
   if (responder.stunned > 0 || wantsOut(responder)) speed = 0;
 
   // If it's stuck, back up for a moment and try again.
@@ -626,6 +627,11 @@ function driveChase(responder, time) {
   if (hitsPlayer || hitsOther) {
     if (isChaser(responder) && traffic.includes(hitVehicle) && responder.speed > 6) crashIntoTraffic(responder, hitVehicle);
     if (!hitsPlayer && responders.includes(hitVehicle) && responder.speed !== 0) hitResponder(responder, hitVehicle, time);
+    if (concrete.includes(hitVehicle) && responder.speed > 6) {
+      playCrash(responder.speed * loudnessAt(responder));
+      damageOther(responder, responder.speed, hitVehicle);
+      responder.stunned = CRASH_TIME;
+    }
     Object.assign(responder, before);
     if (target === player && distance < 6) responder.makeRoom = -responder.makeRoom;
     responder.speed = hitsPlayer && !hitsOther ? Math.min(responder.speed, Math.abs(player.speed)) : 0;

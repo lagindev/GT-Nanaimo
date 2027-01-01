@@ -175,7 +175,7 @@ function findBestGap(responder, road) {
     if (responders.includes(other) && canSqueezePast(responder, other)) return false;
     return other !== responder && !other.spot;
   });
-  const obstacles = splashTime <= 0 ? others.concat(player) : others;
+  const obstacles = (splashTime <= 0 ? others.concat(player) : others).concat(concrete); // barriers.js
   const blocks = [];
   for (const other of obstacles) {
     const place = placeOnRoute(responder, other);
@@ -268,6 +268,10 @@ function driveResponder(responder, time) {
     const theirSpeed = Math.max(0, other.speed * Math.cos(other.angle - responder.angle)); // 0 if they're coming at us
     speed = Math.min(speed, Math.sqrt(theirSpeed * theirSpeed + 2 * slowing * space + 4));
   }
+  for (const block of concrete) {
+    speed = Math.min(speed, Math.sqrt(2 * slowing * spaceBeforeResponderHits(responder, block) + 1));
+  }
+  if (isInWire(responder)) speed = Math.min(speed, WIRE_SPEED);
   if (responder.pushing > 0) {
     responder.pushing -= time;
     speed = Math.min(speed, 10);
@@ -288,6 +292,7 @@ function driveResponder(responder, time) {
 
   // Move, but never through the player or another first responder.
   const canHit = responders.filter((other) => other !== responder && !canSqueezePast(responder, other) && !vehiclesTouch(responder, other));
+  const wasInConcrete = touchesConcrete(responder);
   const { x, y, angle, frontX, frontY, along } = responder;
   responder.along += responder.speed * time;
   planAhead(responder);
@@ -307,6 +312,8 @@ function driveResponder(responder, time) {
   const hit = canHit.find((other) => vehiclesTouch(responder, other));
   if (hit) {
     hitResponder(responder, hit, time); // chase.js
+    Object.assign(responder, { x, y, angle, frontX, frontY, along, speed: 0 });
+  } else if (!wasInConcrete && touchesConcrete(responder)) {
     Object.assign(responder, { x, y, angle, frontX, frontY, along, speed: 0 });
   } else {
     responder.policeWait = Math.max(0, responder.policeWait - time * 0.3);

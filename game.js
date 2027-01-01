@@ -243,7 +243,7 @@ function hasCrashed(vehicle) {
 
 // We check six points around the vehicle. How many are touching something?
 function countCrashes(vehicle) {
-  let count = 0;
+  let count = concrete.filter((block) => vehiclesTouch(block, vehicle)).length; // barriers.js
   // Skip the buildings that are too far away to touch.
   const reach = vehicle.length;
   const buildings = near.buildings.filter(function (b) {
@@ -338,6 +338,8 @@ function update(time) {
   } else {
     player.speed = moveToward(player.speed, 0, (player.speed > topSpeed ? BRAKING : 5) * time);
   }
+
+  slowInWire(time); // barriers.js
 
   // Remember where we were, in case we hit something.
   const before = { x: player.x, y: player.y, angle: player.angle };
@@ -471,6 +473,7 @@ function draw() {
 
   drawStopLines();
   drawRepairSpots();
+  drawBarriers(); // barriers.js
   drawTraffic();
   parked.forEach(drawVehicle);
   responders.forEach(drawVehicle);
@@ -697,6 +700,7 @@ function loop(now) {
     update(time);
     updateLights(time);
     updateResponder(time);
+    updateBarriers(time);
     updateTraffic(time);
     updateShoved(time);
     updateParked(time);

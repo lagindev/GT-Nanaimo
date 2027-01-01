@@ -462,6 +462,12 @@ function playHonk(isTruck, loudness, pitchChange) {
   }
 }
 
+// Tires getting tangled in barbed wire (see barriers.js).
+function playWire() {
+  playBurst("bandpass", 4200, 2600, 0.35, 0.18);
+  playBurst("bandpass", 3400, 1500, 0.3, 0.3, 0.12);
+}
+
 function playSplash() {
   playBurst("bandpass", 2500, 300, 1.5, 1.2);
 }

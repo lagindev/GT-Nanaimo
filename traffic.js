@@ -248,6 +248,7 @@ function resetTraffic() {
   fillStreets = true;
   stopRescue();
   stopChase();
+  removeBarriers(); // barriers.js
   helicopter = null;
 }
 
@@ -475,6 +476,7 @@ function driveVehicle(vehicle, time) {
   // Slow down for the player and for other traffic.
   if (splashTime <= 0) speed = Math.min(speed, safeSpeedBehind(vehicle, player));
   speed = passParked(vehicle, speed, time);
+  for (const block of concrete) speed = Math.min(speed, safeSpeedBehind(vehicle, block)); // barriers.js
   for (const person of everyoneOnFoot().concat(patients)) {
     if (person.onStreet !== false) speed = Math.min(speed, safeSpeedBehind(vehicle, person));
   }
@@ -525,12 +527,15 @@ function driveVehicle(vehicle, time) {
   // Move, but stop if that would mean driving into the player or a vehicle they left behind.
   const { x, y, angle, frontX, frontY, along } = vehicle;
   const canHit = parked.filter((other) => !other.spot && !vehiclesTouch(vehicle, other));
+  const wasInConcrete = touchesConcrete(vehicle);
   vehicle.along += vehicle.speed * time;
   planAhead(vehicle);
   placeVehicle(vehicle);
   if (splashTime <= 0 && vehiclesTouch(vehicle, player)) {
     Object.assign(vehicle, { x, y, angle, frontX, frontY, along, speed: 0 });
     honk(vehicle);
+  } else if (!wasInConcrete && touchesConcrete(vehicle)) {
+    Object.assign(vehicle, { x, y, angle, frontX, frontY, along, speed: 0 });
   } else if (canHit.some((other) => vehiclesTouch(vehicle, other))) {
     // After a long wait, squeeze through anyway, so the road doesn't stay blocked forever.
     vehicle.squeezeWait = (vehicle.squeezeWait || 0) + time;

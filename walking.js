@@ -50,6 +50,7 @@ function walk(person, direction, speed, time, turns, vehicles, isForbidden) {
   const nearby = vehicles.filter(function (vehicle) {
     return Math.hypot(vehicle.x - person.x, vehicle.y - person.y) < 9 && !vehiclesTouch(vehicle, person);
   });
+  if (isInWire(person)) speed = Math.min(speed, WIRE_SPEED / 2); // barriers.js
   for (const turn of turns) {
     const angle = direction + turn * person.side;
     const x = person.x + Math.cos(angle) * speed * time;
