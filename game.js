@@ -20,7 +20,7 @@ const MINI_RANGE = 2000;      // how many metres of the city it shows
 
 // The game starts on Prideaux Street, in front of the police station.
 const START = { x: -292.9, y: 326.2, angle: 1.004 };
-const POLICE_STATION = "Nanaimo Police Station"; // the building that gets a police badge
+const POLICE_STATION = "Police Station"; // the building that gets a police badge
 
 // ---------- Setup ----------
 
