@@ -235,10 +235,11 @@ function updateSound(speed, gasPressed, skidding, engineOn, roughness = 0) {
   glide(screechVolume.gain, skidding ? 0.7 : 0);
 }
 
-// Each siren slides between a low and a high note. "seconds" is how long that takes.
+// Each siren goes from a low note to a high note and back. "seconds" is how long that takes.
+// Most slide smoothly, but one with "twoNotes" jumps between them: nee-naw, like in Europe.
 const SIRENS = {
   police: { low: 420, high: 820, seconds: 0.8 },
-  ambulance: { low: 380, high: 720, seconds: 3 },
+  ambulance: { low: 435, high: 580, seconds: 1.4, twoNotes: true },
   fire: { low: 260, high: 520, seconds: 4.5 },
 };
 
@@ -248,7 +249,8 @@ function updateSiren(name, loudness, pitchChange) {
   if (!name) return;
   const siren = SIRENS[name];
   // This wave goes smoothly up and down between 0 and 1.
-  const wave = 0.5 - 0.5 * Math.cos((audio.currentTime / siren.seconds) * Math.PI * 2);
+  let wave = 0.5 - 0.5 * Math.cos((audio.currentTime / siren.seconds) * Math.PI * 2);
+  if (siren.twoNotes) wave = Math.round(wave); // only ever 0 (low) or 1 (high)
   sirenWave.frequency.setTargetAtTime((siren.low + (siren.high - siren.low) * wave) * pitchChange, audio.currentTime, 0.02);
 }
 
