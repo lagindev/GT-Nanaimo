@@ -4,7 +4,7 @@
 // ---------- Settings: change these numbers and see what happens! ----------
 
 const SWAT_AFTER = 15;        // squish more than this many people in one chase and they're called in
-const SWAT_TRUCKS = 2;        // how many SWAT trucks come, as well as the police cars
+const SWAT_TRUCKS = 3;        // how many SWAT trucks come, as well as the police cars
 const SWAT_ARMOR = 2;         // crashes do this many times less damage to a SWAT truck
 const SWAT_EVERY = 2;         // seconds between one SWAT truck setting out and the next
 const HELI_SPEED = 75;        // the helicopter's top speed, in metres per second (faster than any car)

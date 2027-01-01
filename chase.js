@@ -3,7 +3,7 @@
 
 // ---------- Settings: change these numbers and see what happens! ----------
 
-const CHASE_TIME = 30;        // how many seconds the police chase you
+const CHASE_TIME = 90;        // how many seconds the police chase you
 const CHASE_SPEED = 58;       // metres per second (your own top speed is TOP_SPEED in game.js)
 const CHASE_OFF_ROAD = 11;    // how fast the police car goes on grass
 const CHASE_GAP = 8;          // how close it gets, in metres (from the middle of each car)
