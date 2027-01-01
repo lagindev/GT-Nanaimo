@@ -1,9 +1,10 @@
 // This file runs the first responders: police, ambulances and fire trucks.
-// Every so often one drives by with its siren on, and the other traffic pulls over.
+// Every so often one drives by with its lights on, and the other traffic pulls over. Some have no siren.
 
 // ---------- Settings: change these numbers and see what happens! ----------
 
 const RESPONDER_EVERY = 60;   // about how many seconds between them
+const SILENT_CHANCE = 0.35;   // how often one has its lights on but no siren (0 is never, 1 is always)
 const RESPONDER_SPEED = 50;   // metres per second (45 is about 160 km/h)
 const PULL_OVER_DISTANCE = 110; // drivers this close (in metres) pull over and stop
 const CHASE_WARNING = 45;     // the same, for a police car that's chasing you (less time to get out of the way!)
@@ -40,7 +41,10 @@ function sendResponder() {
       bestScore = score;
     }
   }
-  if (best) responders.push(best);
+  if (best) {
+    best.silent = Math.random() < SILENT_CHANCE;
+    responders.push(best);
+  }
 }
 
 function makeResponder(road) {
@@ -65,6 +69,8 @@ function newResponder(type, x, y, angle) {
     isTruck: type.name !== "police", // ambulances and fire trucks have a deep horn
     hornPitch: 1,
     bumped: 0, // counts down after the player bumps into it
+    silent: false, // true if its lights are on but its siren is off
+    policeWait: 0, // how long another first responder has been in its way
     leaving: false, // true when a chase is over and it's going home
     trail: null, // chase.js uses this during a police chase
     length: type.length,
@@ -250,6 +256,13 @@ function driveResponder(responder, time) {
     const space = spaceBeforeResponderHits(responder, other);
     trafficSpeed = Math.min(trafficSpeed, Math.sqrt(other.speed * other.speed + 2 * slowing * space));
   }
+  // Slow down for other first responders too, such as a police roadblock.
+  for (const other of responders) {
+    if (other === responder) continue;
+    const space = spaceBeforeResponderHits(responder, other);
+    const theirSpeed = Math.max(0, other.speed * Math.cos(other.angle - responder.angle)); // 0 if they're coming at us
+    speed = Math.min(speed, Math.sqrt(theirSpeed * theirSpeed + 2 * slowing * space + 4));
+  }
   if (responder.pushing > 0) {
     responder.pushing -= time;
     speed = Math.min(speed, 10);
@@ -268,7 +281,8 @@ function driveResponder(responder, time) {
   }
   responder.speed = moveToward(responder.speed, speed, (speed < responder.speed ? 14 : 10) * time);
 
-  // Move, but never through the player.
+  // Move, but never through the player or another first responder.
+  const canHit = responders.filter((other) => other !== responder && !vehiclesTouch(responder, other));
   const { x, y, angle, frontX, frontY, along } = responder;
   responder.along += responder.speed * time;
   planAhead(responder);
@@ -283,6 +297,14 @@ function driveResponder(responder, time) {
       responder.goAround = 8;
       responder.pushing = 8;
     }
+    return;
+  }
+  const hit = canHit.find((other) => vehiclesTouch(responder, other));
+  if (hit) {
+    hitResponder(responder, hit, time); // chase.js
+    Object.assign(responder, { x, y, angle, frontX, frontY, along, speed: 0 });
+  } else {
+    responder.policeWait = Math.max(0, responder.policeWait - time * 0.3);
   }
 }
 
@@ -362,6 +384,7 @@ function playLoudestSiren() {
   let loudest = null;
   let loudness = 0;
   for (const responder of responders) {
+    if (responder.silent) continue;
     // The siren gets louder as it comes near the screen, and fades as it leaves.
     const off = distanceOffScreen(responder.x, responder.y);
     const theirs = Math.max(0, 1 - off / SIREN_FADE) ** 2 * responder.fade;

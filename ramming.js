@@ -84,7 +84,9 @@ function takeOffRoute(vehicle) {
     parked.push(vehicle);
   } else if (responders.includes(vehicle) && !vehicle.trail) {
     // It was just driving by. Now it finds its own way back to the road and goes home.
+    const { silent } = vehicle;
     joinChase(vehicle, [{ x: vehicle.x, y: vehicle.y }]);
+    vehicle.silent = silent;
     vehicle.leaving = true;
     vehicle.age = LONGEST_TRIP;
   }
@@ -98,7 +100,11 @@ function shove(pusher, other, goX, goY, speed, pushed) {
   let way = null;
   for (const option of waysOut(pusher, other)) {
     if (way !== null || (option.distance > 1.5 && option.distance > speed * 0.06)) continue;
-    if (tryToMove(other, other.x + option.dx * option.distance, other.y + option.dy * option.distance, other.angle)) way = option;
+    const before = { x: other.x, y: other.y };
+    if (!tryToMove(other, other.x + option.dx * option.distance, other.y + option.dy * option.distance, other.angle)) continue;
+    // The police can't push each other into you, unless you're in a big truck.
+    if (pusher !== player && !canRam(player) && vehiclesTouch(other, player)) Object.assign(other, before);
+    else way = option;
   }
   if (way === null) return false;
   takeOffRoute(other);

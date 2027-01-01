@@ -19,7 +19,9 @@ const SHORTCUT_TIME = 8;      // the most seconds a shortcut can take
 const CARELESS_CHANCE = 0.4;  // how often the driver stops watching for traffic (0 is never, 1 is always)
 const CARELESS_TIME = 2.5;    // how many seconds that lasts
 const CHASE_WOBBLE = 0.15;    // how much police cars weave from side to side (0 is not at all)
-const CRASH_TIME = 2;         // seconds a police car is stopped after it crashes into traffic
+const CRASH_TIME = 2;         // seconds a police car is stopped after it crashes
+const NUDGE_AFTER = 1.5;      // seconds a police car waits behind another one before pushing it aside
+const NUDGE_SPEED = 4;        // how hard it pushes, in metres per second
 const BUSTED_DISTANCE = 10;   // the police can catch you from this close, in metres
 const BUSTED_SPEED = 3;       // if you're slower than this (3 is about 11 km/h), they can catch you
 const BUSTED_AFTER = 2.5;     // how many seconds you can be that slow before you're busted
@@ -121,6 +123,7 @@ function wantedToMax() {
 // "trail" is a list of places to follow, ending at the player.
 function joinChase(police, trail) {
   police.trail = trail;
+  police.silent = false; // The siren always comes on for a chase.
   police.leaving = false;
   police.fade = 1;
   police.stuck = 0;
@@ -416,6 +419,28 @@ function crashIntoTraffic(responder, vehicle) {
   damageOther(vehicle, speed, responder);
 }
 
+// A first responder has driven into another one. "responder" is the one that was moving.
+// Hitting a stopped car at speed, like a roadblock, is a real crash. Otherwise it waits, then nudges past.
+function hitResponder(responder, other, time) {
+  const speed = Math.abs(responder.speed);
+  const goX = Math.cos(responder.angle) * Math.sign(responder.speed);
+  const goY = Math.sin(responder.angle) * Math.sign(responder.speed);
+  if (speed > 6 && Math.abs(other.speed) < 1) {
+    playCrash(speed * loudnessAt(responder));
+    shove(responder, other, goX, goY, speed * 0.6, []); // ramming.js
+    responder.stunned = CRASH_TIME;
+    responder.carelessTime = 0;
+    damageOther(responder, speed, other);
+    damageOther(other, speed, responder);
+    return;
+  }
+  responder.policeWait += time;
+  if (responder.policeWait < NUDGE_AFTER) return;
+  const stunned = other.stunned;
+  shove(responder, other, goX, goY, NUDGE_SPEED, []);
+  other.stunned = stunned; // A nudge doesn't hurt.
+}
+
 // ---------- Driving the police car ----------
 
 // The difference between two directions, from -PI to PI.
@@ -484,8 +509,8 @@ function driveChase(responder, time) {
   const buildings = near.buildings.filter(function (b) {
     return b.right > responder.x - 45 && b.left < responder.x + 45 && b.bottom > responder.y - 45 && b.top < responder.y + 45;
   });
-  // If other vehicles have boxed it in for a while, let it squeeze past them.
-  const vehicles = responder.stuck > 3 ? [] : allVehicles().concat(patients).filter(function (vehicle) {
+  // If traffic has boxed it in for a while, let it squeeze past. It never goes through other police cars.
+  const vehicles = (responder.stuck > 3 ? responders : allVehicles().concat(patients)).filter(function (vehicle) {
     return vehicle !== responder && Math.hypot(vehicle.x - responder.x, vehicle.y - responder.y) < 45 && !vehiclesTouch(vehicle, responder);
   });
   // The nearby lists are made around the player. Far away from there, just trust the trail.
@@ -494,7 +519,7 @@ function driveChase(responder, time) {
   if (isChaser(responder)) changeItsMind(responder, time);
   const isCareless = isChaser(responder) && responder.carelessTime > 0;
   // Even a careless driver steers around people.
-  const watchFor = (isCareless ? vehicles.filter((vehicle) => !traffic.includes(vehicle)) : vehicles).concat(peopleAhead(responder));
+  const watchFor = (isCareless ? vehicles.filter((vehicle) => !traffic.includes(vehicle) && !isBlocking(vehicle)) : vehicles).concat(peopleAhead(responder));
 
   let target;
   if (responder.scene) {
@@ -576,9 +601,12 @@ function driveChase(responder, time) {
   const hitsOther = canCheck && (hitVehicle || hasCrashed(responder) || isDeepWater(responder.x, responder.y));
   if (hitsPlayer || hitsOther) {
     if (isChaser(responder) && traffic.includes(hitVehicle) && responder.speed > 6) crashIntoTraffic(responder, hitVehicle);
+    if (!hitsPlayer && responders.includes(hitVehicle) && responder.speed !== 0) hitResponder(responder, hitVehicle, time);
     Object.assign(responder, before);
     if (target === player && distance < 6) responder.makeRoom = -responder.makeRoom;
     responder.speed = hitsPlayer && !hitsOther ? Math.min(responder.speed, Math.abs(player.speed)) : 0;
+  } else {
+    responder.policeWait = Math.max(0, responder.policeWait - time * 0.3);
   }
 
   const moved = Math.hypot(responder.x - before.x, responder.y - before.y) > 0.5 * time;
