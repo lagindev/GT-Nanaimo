@@ -471,7 +471,7 @@ function driveVehicle(vehicle, time) {
     }
   }
 
-  speed = Math.min(speed, safeSpeedForLights(vehicle, i));
+  speed = Math.min(speed, safeSpeedForLights(vehicle, i), safeSpeedForWalkers(vehicle)); // crosswalks.js
 
   // Slow down for the player and for other traffic.
   if (splashTime <= 0) speed = Math.min(speed, safeSpeedBehind(vehicle, player));

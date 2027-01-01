@@ -276,6 +276,14 @@ function wander(person, time) {
     return;
   }
 
+  // Using a crosswalk? (see crosswalks.js)
+  person.crossRest = Math.max(0, (person.crossRest || 0) - time);
+  if (person.scared > 0) person.crossing = null; // Forget that, run!
+  if (person.crossing) {
+    useCrosswalk(person, time);
+    return;
+  }
+
   // On the street? Then get off it before doing anything else.
   if (person.onStreet) {
     if (!person.wayOff) person.wayOff = findWayOffStreet(person);
@@ -326,6 +334,7 @@ function wander(person, time) {
   person.nextLook = (person.nextLook || 0) - time;
   if (person.nextLook <= 0) {
     person.nextLook = 0.4 + Math.random() * 0.2;
+    person.crossing = chooseCrosswalk(person);
     const direction = followSidewalk(person); // sidewalks.js
     if (direction !== null) person.heading = direction;
   }
@@ -357,6 +366,7 @@ function updatePeople(time) {
     }
   }
   dodgeResponders();
+  countWalkers(); // crosswalks.js
   people = people.filter((person) => distanceOffScreen(person.x, person.y) < 60);
 }
 

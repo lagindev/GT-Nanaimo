@@ -98,9 +98,12 @@ function updateNear() {
     }
   }
   near.sidewalks = findSidewalks(near.roads); // sidewalks.js
+  near.crosswalks = crosswalks.filter((crosswalk) => Math.hypot(crosswalk.x - player.x, crosswalk.y - player.y) < reach * 1.5);
+  near.crossings = crossings.filter((crossing) => near.crosswalks.includes(crossing.crosswalks[0]));
   listX = player.x;
   listY = player.y;
 }
+setUpCrosswalks(); // crosswalks.js
 updateNear();
 window.addEventListener("resize", updateNear);
 
@@ -474,14 +477,17 @@ function draw() {
   stroke(roads.filter(function (road) { return road.one && road.lanes === 2; }), "#e8ecee", 0.2);
   pen.setLineDash([]);
 
+  drawCrosswalks(); // crosswalks.js
   drawStopLines();
   drawRepairSpots();
+  drawBushes(); // trees.js
   drawBarriers(); // barriers.js
   drawTraffic();
   parked.forEach(drawVehicle);
   responders.forEach(drawVehicle);
   if (!player.onFoot && splashTime <= 0) drawVehicle(player);
   drawPeople();
+  drawTrees(); // trees.js
   drawSmoke();
 
   const buildings = visible(near.buildings);

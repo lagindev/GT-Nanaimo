@@ -71,12 +71,26 @@ function updateLights(time) {
   lightClock += time;
 }
 
+const TURN_TIME = GREEN_TIME + YELLOW_TIME + ALL_RED_TIME; // how long each group's turn lasts
+
+// How many seconds into its two turns is this intersection?
+function signalTime(signal) {
+  // Start each intersection at a different time, so they don't all change together.
+  const offset = Math.abs(signal.p[0] + signal.p[1]) / 15;
+  return (lightClock + offset) % (TURN_TIME * 2);
+}
+
+// How long until the traffic here gets a green light? The answer is 0 if it's green or yellow now.
+// This works for crosswalks too (see crosswalks.js).
+function secondsUntilGreen(line) {
+  if (lightColor(line) !== "red") return 0;
+  return (line.group * TURN_TIME - signalTime(line.signal) + TURN_TIME * 2) % (TURN_TIME * 2);
+}
+
 // What colour does this stop line see right now?
 function lightColor(line) {
-  const turn = GREEN_TIME + YELLOW_TIME + ALL_RED_TIME; // how long each group's turn lasts
-  // Start each intersection at a different time, so they don't all change together.
-  const offset = Math.abs(line.signal.p[0] + line.signal.p[1]) / 15;
-  const now = (lightClock + offset) % (turn * 2);
+  const turn = TURN_TIME;
+  const now = signalTime(line.signal);
   const group = now < turn ? 0 : 1;
   if (line.group !== group) return "red";
   const sinceGreen = now % turn;
