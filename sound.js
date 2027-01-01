@@ -636,18 +636,23 @@ function playSwish(pitch, volume, riseTime, fallTime, wait) {
   water.stop(end);
 }
 
-// A boat running up on the sand: "fshhhhh". A faster boat slides for longer, and louder.
+// A boat running up on the sand: a short, gritty "krrsh". A faster boat is louder and a little longer.
 let nextSandSwoosh = 0;       // so that pushing against the shore doesn't play it over and over
 
 function playSandSwoosh(speed) {
   if (!audio || speed < 0.8 || audio.currentTime < nextSandSwoosh) return;
   const loudness = Math.min(speed / 20, 1);
-  const seconds = 0.5 + loudness * 0.7;
-  const volume = (0.25 + loudness * 0.55) * SAND_VOLUME;
+  const seconds = 0.2 + loudness * 0.2;
+  const volume = (0.5 + loudness * 0.7) * SAND_VOLUME;
   nextSandSwoosh = audio.currentTime + seconds + 0.4;
-  playSwish(2600, volume, 0.06, seconds, 0);                   // sand hissing along the hull
-  playSwish(900, volume * 0.8, 0.1, seconds * 0.8, 0);         // the weight of the boat sliding
-  playSwish(1500, volume * 0.35, 0.25, 0.7, seconds * 0.6);    // a little wave washing up behind it
+  playSwish(480, volume, 0.03, seconds, 0); // the hull sliding
+  // Lots of tiny crunches, like gravel, that get quieter as the boat stops.
+  const crunches = Math.round(seconds * 45);
+  for (let i = 0; i < crunches; i++) {
+    const progress = (i + Math.random()) / crunches;
+    const pitch = 500 + Math.random() * 900;
+    playBurst("bandpass", pitch, pitch * 0.7, volume * (1 - progress * 0.8) * (0.4 + Math.random() * 0.6), 0.035, progress * seconds);
+  }
 }
 
 // A drop of water: a tiny "bloop" that quickly gets higher.
