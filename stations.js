@@ -14,8 +14,17 @@ const STATIONS = [
 ];
 const POLICE_STATION = "Police Station"; // buildings with this name get a police badge
 
-// game.js calls this once, when the game starts. The name gives them a badge and a police roof.
+// Buildings that have no name on the real map. "x" and "y" are a point inside the building.
+const EXTRA_NAMES = [
+  { name: "Dover High", x: -6765, y: -7531 }, // McGirr Road
+];
+
+// game.js calls this once, when the game starts. The name gives police stations a badge and a police roof.
 function nameStations() {
+  for (const { name, x, y } of EXTRA_NAMES) {
+    const found = MAP.buildings.find((place) => isInside(place, x, y));
+    if (found) found.name = name;
+  }
   for (const { building } of STATIONS) {
     if (!building) continue;
     const found = MAP.buildings.find((place) => isInside(place, building[0], building[1]));

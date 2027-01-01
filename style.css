@@ -214,6 +214,47 @@ canvas {
   margin: 0;
 }
 
+/* The Metro's station buttons. */
+#menu-metro p {
+  margin: 0;
+}
+
+#metro-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+#metro-list button:enabled {
+  background-color: #1d4fa8;
+}
+
+#metro-list button:enabled:hover {
+  background-color: #2a66cf;
+}
+
+/* The sign you see when the stations are closed. */
+#metro-sign {
+  position: fixed;
+  top: 24%;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 20px 32px;
+  border: 4px solid #e5c14b;
+  border-radius: 12px;
+  background-color: #1b262c;
+  color: white;
+  font-size: 18px;
+  text-align: center;
+}
+
+#metro-sign strong {
+  display: block;
+  margin-bottom: 6px;
+  color: #ff6a5e;
+  font-size: 32px;
+}
+
 /* The About page has a lot of writing, so it's wider. */
 #menu-about {
   width: 560px;

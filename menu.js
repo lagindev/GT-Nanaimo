@@ -44,6 +44,7 @@ function toggleMenu() {
 }
 
 function showMainPage() {
+  metroPage.hidden = true; // metro.js
   controlsPage.hidden = true;
   aboutPage.hidden = true;
   mainPage.hidden = false;
@@ -54,6 +55,11 @@ function showControlsPage() {
   mainPage.hidden = true;
   controlsPage.hidden = false;
   backButton.focus();
+}
+
+function showMetroPage() {
+  mainPage.hidden = true;
+  metroPage.hidden = false;
 }
 
 function showAboutPage() {
@@ -115,3 +121,4 @@ document.getElementById("controls").addEventListener("click", showControlsPage);
 backButton.addEventListener("click", showMainPage);
 document.getElementById("about").addEventListener("click", showAboutPage);
 aboutBackButton.addEventListener("click", showMainPage);
+document.getElementById("metro-leave").addEventListener("click", closeMenu);

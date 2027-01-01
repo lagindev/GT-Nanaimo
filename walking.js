@@ -168,10 +168,12 @@ function isPoliceCar(vehicle) {
 
 // game.js calls this when the player presses E.
 function getInOrOut() {
-  if (splashTime > 0 || isGameOver()) return;
+  if (splashTime > 0 || trip || isGameOver()) return;
   if (player.onFoot) {
     const ride = findRide();
-    if (ride && ride.isBoat) takeBoat(ride); // boats.js
+    const stop = stopHere(ride); // metro.js
+    if (stop) enterStation(stop);
+    else if (ride && ride.isBoat) takeBoat(ride); // boats.js
     else if (ride) getIn(ride);
   } else if (player.isBoat) {
     if (leaveBoat()) giveHeadStart();
@@ -252,6 +254,7 @@ function startOver(place) {
   for (let i = 0; i < redCar.hits; i++) addDent(redCar, 20);
   cookedTime = 0;
   splashTime = 0;
+  trip = null; // metro.js
   stamina = SWIM_TIME; // swimming.js
   puffs = [];
   explosions = [];
@@ -276,6 +279,8 @@ function showHint() {
   const isUrgent = player.fuse > 0 || isInDanger();
   if (isUrgent) {
     // Nothing matters more than getting away!
+  } else if (stopHere(ride)) {
+    hint = "Press E to take the Metro"; // metro.js
   } else if (ride) {
     hint = ride.isBoat ? "Press E to take the " + ride.kind.name : isSwat(ride) ? "Press E to take the SWAT truck (5 stars!)" : isPoliceCar(ride) ? "Press E to take the police car (5 stars!)" : "Press E to get in";
   } else if (gasHint() !== "") {
@@ -288,7 +293,7 @@ function showHint() {
     // The player has stopped too close to the police.
     hint = player.onFoot ? "You're about to be busted! Run!" : "You're about to be busted! Drive away, or press E and run!";
   }
-  hintBox.hidden = hint === "" || isGameOver();
+  hintBox.hidden = hint === "" || trip !== null || isGameOver();
   hintBox.textContent = hint;
 }
 

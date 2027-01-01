@@ -116,6 +116,7 @@ function canGrow(x, y, size, around) {
   if (around.rails.some((rail) => distanceToLine(rail, x, y) < 2 + size)) return false;
   if (around.piers.some((pier) => distanceToLine(pier, x, y) < 2 + size)) return false;
   if (shops.some((shop) => Math.hypot(shop.x - x, shop.y - y) < FIX_DISTANCE + size)) return false;
+  if (METRO_STOPS.some((stop) => Math.hypot(stop.x - x, stop.y - y) < 6 + size)) return false; // metro.js
   // Check the middle, and a circle of points around the edge.
   for (let i = 0; i <= 8; i++) {
     const reach = i === 8 ? 0 : size + 0.4;

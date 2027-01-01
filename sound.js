@@ -694,6 +694,24 @@ function playGlug(fullness) {
   playNote("sine", 150 + fullness * 170 + Math.random() * 25, 0, 0.13, 0.35);
 }
 
+// A train: a low rumble that swells and fades, wheels going clack-clack, and a chime when you arrive.
+function playTrain(seconds) {
+  if (!audio) return;
+  playSwish(130, 1, seconds * 0.3, seconds * 0.65, 0);
+  playSwish(420, 0.2, seconds * 0.4, seconds * 0.5, 0);
+  for (let wait = 0.5; wait < seconds - 0.9; wait += 0.55) {
+    playBurst("lowpass", 420, 110, 0.5, 0.08, wait);
+    playBurst("lowpass", 380, 100, 0.4, 0.08, wait + 0.13);
+  }
+  playNote("sine", 660, seconds - 0.5, 0.5, 0.2);
+  playNote("sine", 523, seconds - 0.2, 0.7, 0.2);
+}
+
+// "Ehh-ehh!" The station is closed.
+function playBuzzer() {
+  for (const wait of [0, 0.25]) playNote("sawtooth", 145, wait, 0.2, 0.25);
+}
+
 // ---------- Mute, and pausing when the game is hidden ----------
 
 function toggleMute() {

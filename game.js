@@ -311,6 +311,12 @@ function update(time) {
     return;
   }
 
+  // On the Metro, there's nothing to do but wait.
+  if (trip) {
+    updateRide(time); // metro.js
+    return;
+  }
+
   // Update the nearby list after every 100 metres of driving.
   if (Math.hypot(player.x - listX, player.y - listY) > 100) {
     updateNear();
@@ -485,6 +491,7 @@ function draw() {
   drawStopLines();
   drawRepairSpots();
   drawGasDocks(); // fuel.js
+  drawMetroStops(); // metro.js
   drawBushes(); // trees.js
   drawBarriers(); // barriers.js
   drawTraffic();
@@ -530,8 +537,10 @@ function draw() {
     pen.font = "bold 64px system-ui, sans-serif";
     pen.fillText("SPLASH!", 0, -40);
   }
+  drawMetroSigns(); // metro.js
   drawGuide();
   drawSpeech(); // boats.js
+  drawRide(); // metro.js
   if (bustedTime > 0) drawBigMessage("BUSTED!", "Save it for the station, let's go!");
   if (cookedTime > 0) drawBigMessage("COOKED!", cookedMessage);
 }
@@ -667,6 +676,7 @@ function drawMiniMap() {
 
   drawCompass();
   drawGuideOnMiniMap();
+  drawMetroOnMiniMap(); // metro.js
   drawGasOnMiniMap(); // fuel.js
 
   // Mark the vehicle you left behind. If it's too far away, the mark waits at the edge.
@@ -722,6 +732,7 @@ function loop(now) {
     updateBoats(time);
     updateSwimming(time);
     updateGas(time);
+    updateMetro(time);
     updateTraffic(time);
     updateShoved(time);
     updateParked(time);

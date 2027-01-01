@@ -17,6 +17,7 @@
   <div id="hint" hidden></div>
   <div id="stamina" hidden>Stamina <div id="stamina-track"><div id="stamina-bar"></div></div></div>
   <div id="gas" hidden>Gas <div id="gas-track"><div id="gas-bar"></div></div> <span id="gas-text"></span></div>
+  <div id="metro-sign" role="alert" hidden><strong>Shutdown for security</strong>The Metro is closed while you have 5 stars.</div>
   <canvas id="minimap"></canvas>
   <button id="menu-button">Arrow keys to drive · E to get out · Esc for menu</button>
 
@@ -41,6 +42,7 @@
         <tr><th>Steer right</th><td><kbd>→</kbd> or <kbd>D</kbd></td></tr>
         <tr><th>Brake</th><td><kbd>Space</kbd></td></tr>
         <tr><th>Get in or out</th><td><kbd>E</kbd></td></tr>
+        <tr><th>Take the Metro (on foot)</th><td><kbd>E</kbd> at the stairs</td></tr>
         <tr><th>Run (on foot)</th><td><kbd>Shift</kbd></td></tr>
         <tr><th>Walk any way (on foot)</th><td>Hold the mouse</td></tr>
         <tr><th>Swim (for up to a minute)</th><td>Walk into the water</td></tr>
@@ -49,6 +51,14 @@
         <tr><th>Open or close the menu</th><td><kbd>Esc</kbd></td></tr>
       </table>
       <button id="back">Back</button>
+    </div>
+
+    <!-- The Metro's list of stations. metro.js adds a button for each one. -->
+    <div id="menu-metro" class="menu-page" hidden>
+      <h1>Nanaimo Metro</h1>
+      <p>Where do you want to go?</p>
+      <div id="metro-list"></div>
+      <button id="metro-leave">Leave the station</button>
     </div>
 
     <div id="menu-about" class="menu-page" hidden>
@@ -93,6 +103,7 @@
   <script src="boats.js"></script>
   <script src="swimming.js"></script>
   <script src="fuel.js"></script>
+  <script src="metro.js"></script>
   <script src="stations.js"></script>
   <script src="game.js"></script>
 </body>
