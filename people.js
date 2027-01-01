@@ -1,5 +1,5 @@
 // This file runs the pedestrians, and the drivers left behind when you take their vehicle.
-// They stay off the road, and jump out of the way when you drive at them.
+// They stay off the road, jump out of the way when you drive at them, and run from police chases.
 
 // ---------- Settings: change these numbers and see what happens! ----------
 
@@ -11,6 +11,9 @@ const SQUISH_SPEED = 6;       // hitting someone slower than this just pushes th
 const SHOCK_TIME = 2.5;       // seconds they stand still after losing their vehicle
 const STROLL_SPEED = 1.4;     // how fast they wander, in metres per second
 const HURRY_SPEED = 3;        // how fast they get off the road
+const FEAR_DISTANCE = 45;     // during a chase, they run from police cars closer than this, in metres
+const SPRINT_SPEED = 6;       // how fast they run away (you run at 6.5)
+const PANIC_TIME = 3;         // seconds they keep running after the police car has gone
 const ROAD_EDGE = 1.2;        // how far they stay from the road, in metres
 const CLOTHES_COLORS = ["#4f8f6b", "#8a4fa3", "#d97b3a", "#e8e4da", "#3f6fb0", "#c25b78"];
 const HAIR_COLORS = ["#2a1c14", "#5a3a22", "#a8763e", "#c9c4bb", "#111111"];
@@ -40,6 +43,8 @@ function makePedestrian(x, y, angle) {
   person.reaction = 0.1 + Math.random() * (SLOWEST_REACTION - 0.1);
   person.noticed = 0; // how long they've been watching you come at them
   person.jumping = 0; // counts down while they jump aside
+  person.scared = 0;  // counts down while they run from the police
+  person.seenPolice = 0; // how long they've been watching a police car come
   return person;
 }
 
@@ -82,7 +87,7 @@ function streetDirection(person) {
 
 // ---------- Jumping out of the way ----------
 
-// Is the player driving at this person? If so, they jump aside once they've reacted.
+// Is the player or a first responder driving at this person? If so, they jump aside.
 // The answer is true while they're in the air.
 function jumpAside(person, time) {
   if (person.jumping > 0) {
@@ -96,18 +101,40 @@ function jumpAside(person, time) {
     return true;
   }
 
-  const way = player.speed < 0 ? player.angle + Math.PI : player.angle;
-  const gapX = person.x - player.x;
-  const gapY = person.y - player.y;
-  const ahead = gapX * Math.cos(way) + gapY * Math.sin(way);
-  const side = -gapX * Math.sin(way) + gapY * Math.cos(way); // more than 0 is to the right
-  const inDanger = !player.onFoot && splashTime <= 0 && Math.abs(player.speed) > 3 &&
-    ahead > 0 && ahead < SEE_DISTANCE && Math.abs(side) < player.width / 2 + 1;
+  // You have no siren, so they take a moment to react to you.
+  const inDanger = !player.onFoot && splashTime <= 0 && Math.abs(player.speed) > 3 && isInPath(person, player, SEE_DISTANCE);
   person.noticed = inDanger ? person.noticed + time : 0;
-  if (person.noticed <= person.reaction) return false;
+  if (person.noticed > person.reaction) return jumpFrom(person, player);
 
-  // Jump to the closer side. If there's a wall there, try the other one.
-  const closer = side >= 0 ? 1 : -1;
+  // Everyone hears a siren coming, so they're ready to jump.
+  const danger = responders.find(function (responder) {
+    return Math.abs(responder.speed) > 2 && isInPath(person, responder, Math.max(6, Math.abs(responder.speed) * 0.7));
+  });
+  return danger !== undefined && jumpFrom(person, danger);
+}
+
+// Which way is a vehicle moving? It could be backing up.
+function wayOf(vehicle) {
+  return vehicle.speed < 0 ? vehicle.angle + Math.PI : vehicle.angle;
+}
+
+// How far is someone to the right of where a vehicle is heading? Less than 0 is to the left.
+function sideOf(person, vehicle) {
+  const way = wayOf(vehicle);
+  return -(person.x - vehicle.x) * Math.sin(way) + (person.y - vehicle.y) * Math.cos(way);
+}
+
+// Will this vehicle hit them if it goes straight for this many metres?
+function isInPath(person, vehicle, reach) {
+  const way = wayOf(vehicle);
+  const ahead = (person.x - vehicle.x) * Math.cos(way) + (person.y - vehicle.y) * Math.sin(way);
+  return ahead > 0 && ahead < reach && Math.abs(sideOf(person, vehicle)) < vehicle.width / 2 + 1;
+}
+
+// Jump to the closer side. If there's a wall there, try the other one.
+function jumpFrom(person, vehicle) {
+  const way = wayOf(vehicle);
+  const closer = sideOf(person, vehicle) >= 0 ? 1 : -1;
   for (const direction of [closer, -closer]) {
     const angle = way + (direction * Math.PI) / 2;
     if (!canStand(person.x + Math.cos(angle) * 2, person.y + Math.sin(angle) * 2, [])) continue;
@@ -119,6 +146,60 @@ function jumpAside(person, time) {
     return true;
   }
   return false;
+}
+
+// ---------- Running from the police ----------
+
+// During a chase, anyone near a police car gets scared. Some people react sooner than others.
+function watchForPolice(person, chasers, time) {
+  person.scared = Math.max(0, (person.scared || 0) - time);
+  const close = chasers.filter((car) => Math.hypot(car.x - person.x, car.y - person.y) < FEAR_DISTANCE);
+  person.seenPolice = close.length > 0 ? (person.seenPolice || 0) + time : 0;
+  if (person.seenPolice > person.reaction) {
+    if (person.scared <= 0) person.strollTime = 0; // Choose where to run right away.
+    person.scared = PANIC_TIME;
+    person.fleeAngle = awayFrom(person, close);
+  }
+  if (person.scared > 0) person.waiting = 0; // No time to stand around!
+}
+
+// The direction that leads away from all of these cars. The closest ones matter most.
+function awayFrom(person, cars) {
+  let x = 0;
+  let y = 0;
+  for (const car of cars) {
+    const gapX = person.x - car.x;
+    const gapY = person.y - car.y;
+    const distance = Math.max(1, Math.hypot(gapX, gapY));
+    x += gapX / distance ** 2;
+    y += gapY / distance ** 2;
+  }
+  return Math.atan2(y, x);
+}
+
+// Look in up to 16 directions, and pick the one that's clear and leads away best.
+function findEscape(person) {
+  let best = person.fleeAngle;
+  let bestScore = 0;
+  for (let i = 0; i < 16; i++) {
+    // Start with straight away, then look further and further to each side.
+    const turn = (Math.ceil(i / 2) / 8) * Math.PI * (i % 2 === 0 ? 1 : -1);
+    const angle = person.fleeAngle + turn;
+    let clear = 0; // how many metres they can run this way
+    for (let distance = 1.5; distance <= 7.5; distance += 1.5) {
+      const x = person.x + Math.cos(angle) * distance;
+      const y = person.y + Math.sin(angle) * distance;
+      if (!canStand(x, y, []) || isOnStreet(x, y)) break;
+      clear = distance;
+    }
+    const score = clear * (1.2 + Math.cos(turn));
+    if (score > bestScore) {
+      best = angle;
+      bestScore = score;
+    }
+    if (clear === 7.5) break; // All clear! The directions after this one are no better.
+  }
+  return best;
 }
 
 // ---------- Staying off the road ----------
@@ -168,7 +249,7 @@ function wander(person, time) {
     const direction = goal ? Math.atan2(goal.y - person.y, goal.x - person.x) : person.angle;
     // If a vehicle blocks the way for too long, squeeze past it.
     const vehicles = person.blockedTime > 2 ? [] : vehiclesToAvoid();
-    const moved = walk(person, direction, HURRY_SPEED, time, STROLL_TURNS, vehicles);
+    const moved = walk(person, direction, person.scared > 0 ? SPRINT_SPEED : HURRY_SPEED, time, STROLL_TURNS, vehicles);
     const distance = goal ? Math.hypot(goal.x - person.x, goal.y - person.y) : 0;
     const closer = moved && (!goal || distance < person.goalDistance - 0.001);
     person.blockedTime = closer ? 0 : (person.blockedTime || 0) + time;
@@ -186,6 +267,18 @@ function wander(person, time) {
   person.wayOff = null;
   person.blockedTime = 0;
   person.goalDistance = Infinity;
+
+  // Running from the police? Then check for a better way to go twice a second.
+  if (person.scared > 0) {
+    person.strollTime = (person.strollTime || 0) - time;
+    if (person.strollTime <= 0) {
+      person.strollTime = 0.4 + Math.random() * 0.2; // so they don't all check at the same moment
+      person.heading = findEscape(person);
+    }
+    const moved = walk(person, person.heading, SPRINT_SPEED, time, STROLL_TURNS, vehiclesToAvoid(), isOnStreet);
+    if (!moved) person.strollTime = Math.min(person.strollTime, 0.1); // Blocked, so look again soon.
+    return;
+  }
 
   // Pick a new direction every few seconds, and stop for a rest sometimes.
   person.strollTime = (person.strollTime || 0) - time;
@@ -211,10 +304,39 @@ function updatePeople(time) {
   for (let i = 0; i < tries && people.length < PEDESTRIAN_COUNT; i++) tryToAddPedestrian();
   fillStreets = false;
 
+  const chasers = isChasing() ? responders.filter(isChaser) : [];
   for (const person of people) {
+    watchForPolice(person, chasers, time);
     if (!jumpAside(person, time)) wander(person, time);
   }
+  dodgeResponders();
   people = people.filter((person) => distanceOffScreen(person.x, person.y) < 60);
+}
+
+// First responders never drive through anyone. This is for people who couldn't get away in time.
+function dodgeResponders() {
+  for (const responder of responders) {
+    if (Math.abs(responder.speed) < 0.5) continue;
+    for (const person of everyoneOnFoot()) {
+      if (vehiclesTouch(person, responder)) pushAside(person, responder);
+    }
+  }
+}
+
+// Move someone to the closer side of a vehicle, or the other side if there's a wall there.
+function pushAside(person, vehicle) {
+  const rightX = -Math.sin(vehicle.angle);
+  const rightY = Math.cos(vehicle.angle);
+  const side = (person.x - vehicle.x) * rightX + (person.y - vehicle.y) * rightY >= 0 ? 1 : -1;
+  for (const direction of [side, -side]) {
+    const x = vehicle.x + rightX * direction * (vehicle.width / 2 + 1.2);
+    const y = vehicle.y + rightY * direction * (vehicle.width / 2 + 1.2);
+    if (!canStand(x, y, [])) continue;
+    person.x = x;
+    person.y = y;
+    break;
+  }
+  person.wayOff = null;
 }
 
 // Everyone on foot who isn't the player.
@@ -232,19 +354,8 @@ function dodgePlayer() {
       squish(person);
       continue;
     }
-    const rightX = -Math.sin(player.angle);
-    const rightY = Math.cos(player.angle);
-    const side = (person.x - player.x) * rightX + (person.y - player.y) * rightY >= 0 ? 1 : -1;
-    for (const direction of [side, -side]) {
-      const x = player.x + rightX * direction * (player.width / 2 + 1.2);
-      const y = player.y + rightY * direction * (player.width / 2 + 1.2);
-      if (!canStand(x, y, [])) continue;
-      person.x = x;
-      person.y = y;
-      break;
-    }
+    pushAside(person, player);
     person.stunned = 1; // officers.js uses this
     person.waiting = Math.max(person.waiting || 0, 1);
-    person.wayOff = null;
   }
 }

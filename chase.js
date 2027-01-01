@@ -449,6 +449,20 @@ function placeInLine(responder) {
   }).length;
 }
 
+// Everyone on foot who's close in front of the police car.
+function peopleAhead(responder) {
+  const reach = Math.max(8, responder.speed * 0.8) + 3;
+  const cos = Math.cos(responder.angle);
+  const sin = Math.sin(responder.angle);
+  return everyoneOnFoot().filter(function (person) {
+    const gapX = person.x - responder.x;
+    const gapY = person.y - responder.y;
+    const ahead = gapX * cos + gapY * sin;
+    const side = Math.abs(-gapX * sin + gapY * cos);
+    return ahead > 0 && ahead < reach && side < ahead + 3 && !vehiclesTouch(person, responder);
+  });
+}
+
 function driveChase(responder, time) {
   if (isGameOver()) {
     responder.speed = 0;
@@ -471,7 +485,7 @@ function driveChase(responder, time) {
     return b.right > responder.x - 45 && b.left < responder.x + 45 && b.bottom > responder.y - 45 && b.top < responder.y + 45;
   });
   // If other vehicles have boxed it in for a while, let it squeeze past them.
-  const vehicles = responder.stuck > 3 ? [] : allVehicles().filter(function (vehicle) {
+  const vehicles = responder.stuck > 3 ? [] : allVehicles().concat(patients).filter(function (vehicle) {
     return vehicle !== responder && Math.hypot(vehicle.x - responder.x, vehicle.y - responder.y) < 45 && !vehiclesTouch(vehicle, responder);
   });
   // The nearby lists are made around the player. Far away from there, just trust the trail.
@@ -479,7 +493,8 @@ function driveChase(responder, time) {
 
   if (isChaser(responder)) changeItsMind(responder, time);
   const isCareless = isChaser(responder) && responder.carelessTime > 0;
-  const watchFor = isCareless ? vehicles.filter((vehicle) => !traffic.includes(vehicle)) : vehicles;
+  // Even a careless driver steers around people.
+  const watchFor = (isCareless ? vehicles.filter((vehicle) => !traffic.includes(vehicle)) : vehicles).concat(peopleAhead(responder));
 
   let target;
   if (responder.scene) {
