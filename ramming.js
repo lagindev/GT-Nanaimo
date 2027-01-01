@@ -1,10 +1,10 @@
-// This file lets you plow through other vehicles when you drive a big work truck or bus.
+// This file lets you plow through other vehicles when you drive a big work truck, a bus or a stolen SWAT truck.
 // Whatever you hit gets pushed along, slides to one side and spins, instead of stopping you.
 
 // ---------- Settings: change these numbers and see what happens! ----------
 
 const TRUCK_WEIGHT = 6;       // how many times heavier than a car a big truck is (bigger means you lose less speed)
-const TRUCK_TOP_SPEED = 30.56; // the fastest big trucks and buses can go (30.56 is about 110 km/h)
+const TRUCK_TOP_SPEED = 30.56; // the fastest big trucks, buses and stolen SWAT trucks can go (30.56 is about 110 km/h)
 const TRUCK_BUMP = 0.33;      // how hard you can bump another big truck, compared with a car
 const TRUCK_PUSH_SPEED = 0.3; // how fast you can keep pushing another big truck, in metres per second
 const RAMS_PER_HIT = 4;       // your truck takes one hit of damage for every 4 cars it rams
@@ -18,8 +18,9 @@ let shoved = []; // vehicles that are sliding now, or whose driver hasn't jumped
 
 // Can this vehicle push others out of the way? "kind" means it's a work vehicle from trucks.js,
 // and "isTruck" means it's one of the big ones, so vans and pickups can't.
+// SWAT trucks (see swat.js) can too, once you've stolen one.
 function canRam(vehicle) {
-  return Boolean(vehicle.kind && vehicle.isTruck);
+  return isSwat(vehicle) || Boolean(vehicle.kind && vehicle.isTruck);
 }
 
 function weightOf(vehicle) {
