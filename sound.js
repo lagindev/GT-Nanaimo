@@ -307,6 +307,7 @@ function updateSpeedboatSound(speed, gasPressed) {
 
 // updateSound calls this whenever you aren't in a speedboat.
 function stopSpeedboatSound() {
+  if (!audio) return;
   v8StartTime = null;
   glide(v8Volume.gain, 0);
   glide(sprayVolume.gain, 0);
@@ -686,6 +687,11 @@ function playStroke() {
   if (!audio) return;
   playSwish(900, 0.14, 0.12, 0.4, 0);
   playDrip(0.35, 0.015);
+}
+
+// Gas glugging into the tank. It gets higher as the tank fills up, like a bottle.
+function playGlug(fullness) {
+  playNote("sine", 150 + fullness * 170 + Math.random() * 25, 0, 0.13, 0.35);
 }
 
 // ---------- Mute, and pausing when the game is hidden ----------

@@ -278,6 +278,8 @@ function showHint() {
     // Nothing matters more than getting away!
   } else if (ride) {
     hint = ride.isBoat ? "Press E to take the " + ride.kind.name : isSwat(ride) ? "Press E to take the SWAT truck (5 stars!)" : isPoliceCar(ride) ? "Press E to take the police car (5 stars!)" : "Press E to get in";
+  } else if (gasHint() !== "") {
+    hint = gasHint(); // fuel.js
   } else if (player.isBoat && canClimbOut && caughtTime <= 0) {
     hint = "Press E to climb out";
   } else if (player.isBoat && Math.abs(player.speed) < 1 && caughtTime <= 0) {

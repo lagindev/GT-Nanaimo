@@ -484,6 +484,7 @@ function draw() {
   drawCrosswalks(); // crosswalks.js
   drawStopLines();
   drawRepairSpots();
+  drawGasDocks(); // fuel.js
   drawBushes(); // trees.js
   drawBarriers(); // barriers.js
   drawTraffic();
@@ -666,6 +667,7 @@ function drawMiniMap() {
 
   drawCompass();
   drawGuideOnMiniMap();
+  drawGasOnMiniMap(); // fuel.js
 
   // Mark the vehicle you left behind. If it's too far away, the mark waits at the edge.
   if (player.onFoot && lastCar && parked.includes(lastCar)) {
@@ -719,6 +721,7 @@ function loop(now) {
     updateSidewalks();
     updateBoats(time);
     updateSwimming(time);
+    updateGas(time);
     updateTraffic(time);
     updateShoved(time);
     updateParked(time);

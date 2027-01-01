@@ -18,6 +18,7 @@ canvas {
 #chase,
 #hint,
 #stamina,
+#gas,
 #menu-button {
   position: fixed;
   padding: 8px 16px;
@@ -71,22 +72,33 @@ canvas {
   cursor: pointer;
 }
 
-/* How much longer you can swim. */
+/* How much longer you can swim, and how much gas a speedboat has. */
 #stamina {
   bottom: 148px;
   left: 50%;
   transform: translateX(-50%);
+}
+
+#gas {
+  bottom: 76px;
+  left: 16px;
+}
+
+#stamina,
+#gas {
   display: flex;
   align-items: center;
   gap: 10px;
   font-weight: bold;
 }
 
-#stamina[hidden] {
+#stamina[hidden],
+#gas[hidden] {
   display: none;
 }
 
-#stamina-track {
+#stamina-track,
+#gas-track {
   width: 180px;
   height: 14px;
   border-radius: 7px;
@@ -94,12 +106,18 @@ canvas {
   background-color: rgba(255, 255, 255, 0.25);
 }
 
-#stamina-bar {
+#stamina-bar,
+#gas-bar {
   height: 100%;
   background-color: #4fc3dc;
 }
 
-#stamina.tired #stamina-bar {
+#gas-bar {
+  background-color: #eb9a2e;
+}
+
+#stamina.tired #stamina-bar,
+#gas.low #gas-bar {
   background-color: #e8483f;
 }
 

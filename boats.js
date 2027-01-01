@@ -49,7 +49,7 @@ function setUpBoats() {
 // Put every boat back where it was tied up. walking.js calls this when the game starts again somewhere.
 function returnBoats() {
   boats = allBoats.slice();
-  for (const boat of boats) Object.assign(boat, boat.home, { speed: 0 });
+  for (const boat of boats) Object.assign(boat, boat.home, { speed: 0, gas: TANK_TIME }); // fuel.js
   wake = [];
   speech = null;
 }
@@ -80,6 +80,7 @@ function tieBoats(dock, i, side, roll) {
       width: kind.width,
       isBoat: true,
       speed: 0,
+      gas: TANK_TIME, // fuel.js (only speedboats use it)
       kind,
       color,
       bob, // so they don't all rock at the same moment
@@ -210,8 +211,11 @@ function findBeachedEnd(boat) {
 function driveBoat(time) {
   const boat = player;
   const { topSpeed, push, turn, name } = boat.kind;
-  const up = keys.ArrowUp || keys.KeyW;
-  const down = keys.ArrowDown || keys.KeyS;
+  // With an empty tank, the engine stops and the boat drifts to a stop.
+  const wantsToGo = keys.ArrowUp || keys.KeyW || keys.ArrowDown || keys.KeyS;
+  const hasPower = name !== "speedboat" || burnGas(boat, wantsToGo, time); // fuel.js
+  const up = hasPower && (keys.ArrowUp || keys.KeyW);
+  const down = hasPower && (keys.ArrowDown || keys.KeyS);
   const left = keys.ArrowLeft || keys.KeyA;
   const right = keys.ArrowRight || keys.KeyD;
 
@@ -264,8 +268,12 @@ function driveBoat(time) {
     const stroke = boat.stroke || 0;
     if (up || down) boat.stroke = stroke + time * 4 * (up ? 1 : -1);
     if (Math.floor((boat.stroke || 0) / (Math.PI * 2)) !== Math.floor(stroke / (Math.PI * 2))) playOars();
-  } else {
+  } else if (hasPower) {
     updateSpeedboatSound(boat.speed, up || down); // the V8, in sound.js
+  } else {
+    stopSpeedboatSound();
+    if (wantsToGo && !boat.wasTrying) playStarter(); // ruh-ruh-ruh... but it won't start
+    boat.wasTrying = wantsToGo;
   }
   updateSound(0, false, false, false); // the car's engine is off
   streetBox.textContent = "On the water";
