@@ -4,6 +4,7 @@
 
 // "chance" is how common each one is, compared with the others. Use 0 to remove one.
 // "length" and "width" are in metres. Each vehicle gets one of its colors at random.
+// "blast" is how many times bigger than normal its explosion is.
 // "bigRoads" means it only appears on main roads, and "fitsSpot" means it can use a parking lot.
 const WORK_VEHICLES = [
   { name: "van", chance: 5, length: 5.5, width: 2, fitsSpot: true, draw: drawVan, colors: ["#f2f2f0", "#6b4a2f", "#2d5f9e", "#d9b52c"] },
@@ -13,7 +14,7 @@ const WORK_VEHICLES = [
   { name: "dump truck", chance: 2, length: 7.5, width: 2.5, draw: drawDumpTruck, colors: ["#e0a526", "#d9682b"] },
   { name: "garbage truck", chance: 2, length: 8.5, width: 2.5, draw: drawGarbageTruck, colors: ["#3f7d54", "#e4e8e8"] },
   { name: "cement mixer", chance: 2, length: 8.5, width: 2.5, draw: drawCementMixer, colors: ["#e4e8e8", "#b5372c", "#2d5f9e"] },
-  { name: "fuel tanker", chance: 2, length: 10, width: 2.5, bigRoads: true, draw: drawTanker, colors: ["#b5372c", "#f2f2f0", "#2b2f33"] },
+  { name: "fuel tanker", chance: 2, length: 10, width: 2.5, bigRoads: true, blast: 3, draw: drawTanker, colors: ["#b5372c", "#f2f2f0", "#2b2f33"] },
   { name: "logging truck", chance: 2, length: 11, width: 2.5, bigRoads: true, draw: drawLoggingTruck, colors: ["#b5372c", "#2d5f9e", "#3f7d54"] },
   { name: "bus", chance: 2, length: 11, width: 2.5, bigRoads: true, draw: drawBus, colors: ["#2f6fb0", "#2f8f86"] },
 ];

@@ -1,5 +1,6 @@
 // This file runs the pedestrians, and the drivers left behind when you take their vehicle.
-// They stay off the road, jump out of the way when you drive at them, and run from police chases.
+// They stay off the road, jump out of the way when you drive at them, and run from
+// police chases, explosions and burning vehicles.
 
 // ---------- Settings: change these numbers and see what happens! ----------
 
@@ -12,8 +13,10 @@ const SHOCK_TIME = 2.5;       // seconds officers and rescue crews stand still a
 const STROLL_SPEED = 1.4;     // how fast they wander, in metres per second
 const HURRY_SPEED = 3;        // how fast they get off the road
 const FEAR_DISTANCE = 45;     // during a chase, they run from police cars closer than this, in metres
+const BLAST_FEAR = 60;        // they run from explosions closer than this, in metres (twice as far for tankers)
+const FIRE_FEAR = 30;         // the same, for vehicles that are on fire
 const SPRINT_SPEED = 6;       // how fast they run away (you run at 6.5)
-const PANIC_TIME = 3;         // seconds they keep running after the police car has gone
+const PANIC_TIME = 3;         // seconds they keep running after the danger has gone
 const CARJACK_RUN = 20;       // how many metres a driver sprints after losing their vehicle
 const ROAD_EDGE = 1.2;        // how far they stay from the road, in metres
 const CLOTHES_COLORS = ["#4f8f6b", "#8a4fa3", "#d97b3a", "#e8e4da", "#3f6fb0", "#c25b78"];
@@ -47,8 +50,8 @@ function makePedestrian(x, y, angle) {
   person.reaction = 0.1 + Math.random() * (SLOWEST_REACTION - 0.1);
   person.noticed = 0; // how long they've been watching you come at them
   person.jumping = 0; // counts down while they jump aside
-  person.scared = 0;  // counts down while they run from the police
-  person.seenPolice = 0; // how long they've been watching a police car come
+  person.scared = 0;  // counts down while they run from danger
+  person.seenDanger = 0; // how long they've been watching a police car, fire or explosion
   return person;
 }
 
@@ -152,28 +155,49 @@ function jumpFrom(person, vehicle) {
   return false;
 }
 
-// ---------- Running from the police ----------
+// ---------- Running from danger ----------
 
-// During a chase, anyone near a police car gets scared. Some people react sooner than others.
-function watchForPolice(person, chasers, time) {
+// List everything scary right now. "reach" is how close someone must be to run from it, in metres.
+function findDangers() {
+  const dangers = [];
+  if (isChasing()) {
+    for (const car of responders.filter(isChaser)) dangers.push({ x: car.x, y: car.y, reach: FEAR_DISTANCE });
+  }
+  for (const vehicle of vehiclesToAvoid()) {
+    const isBurning = !vehicle.isWreck && (vehicle.fuse > 0 || vehicle.hits >= FIRE_HITS);
+    if (isBurning) dangers.push({ x: vehicle.x, y: vehicle.y, reach: FIRE_FEAR * (blastSize(vehicle) > 1 ? 2 : 1) });
+  }
+  for (const explosion of explosions) {
+    if (explosion.noRing) continue; // The small fireballs are part of a big one that's already on the list.
+    dangers.push({ x: explosion.x, y: explosion.y, reach: BLAST_FEAR * (explosion.size > 1 ? 2 : 1) });
+  }
+  return dangers;
+}
+
+// Anyone close to danger gets scared and runs. Some people react sooner than others.
+function watchForDanger(person, dangers, time) {
   person.scared = Math.max(0, (person.scared || 0) - time);
-  const close = chasers.filter((car) => Math.hypot(car.x - person.x, car.y - person.y) < FEAR_DISTANCE);
-  person.seenPolice = close.length > 0 ? (person.seenPolice || 0) + time : 0;
-  if (person.seenPolice > person.reaction) {
-    if (person.scared <= 0) person.strollTime = 0; // Choose where to run right away.
-    person.scared = PANIC_TIME;
+  const close = dangers.filter((danger) => Math.hypot(danger.x - person.x, danger.y - person.y) < danger.reach);
+  person.seenDanger = close.length > 0 ? (person.seenDanger || 0) + time : 0;
+  if (person.seenDanger > person.reaction) {
     person.fleeAngle = awayFrom(person, close);
+    if (person.scared <= 0) {
+      // Choose where to run right away.
+      person.strollTime = 0;
+      person.wayOff = null;
+    }
+    person.scared = PANIC_TIME;
   }
   if (person.scared > 0) person.waiting = 0; // No time to stand around!
 }
 
-// The direction that leads away from all of these cars. The closest ones matter most.
-function awayFrom(person, cars) {
+// The direction that leads away from all of these dangers. The closest ones matter most.
+function awayFrom(person, dangers) {
   let x = 0;
   let y = 0;
-  for (const car of cars) {
-    const gapX = person.x - car.x;
-    const gapY = person.y - car.y;
+  for (const danger of dangers) {
+    const gapX = person.x - danger.x;
+    const gapY = person.y - danger.y;
     const distance = Math.max(1, Math.hypot(gapX, gapY));
     x += gapX / distance ** 2;
     y += gapY / distance ** 2;
@@ -228,8 +252,8 @@ function findWayOffStreet(person) {
   for (let distance = 2; distance <= 40; distance += 2) {
     for (let i = 0; i < 16; i++) {
       const angle = person.angle + (i / 16) * Math.PI * 2;
-      // Someone who just lost their vehicle won't run back past it.
-      if (person.runLeft > 0 && Math.cos(angle - person.fleeAngle) < 0) continue;
+      // Nobody runs back past the thing they're running from.
+      if ((person.runLeft > 0 || person.scared > 0) && Math.cos(angle - person.fleeAngle) < 0) continue;
       const place = { x: person.x + Math.cos(angle) * distance, y: person.y + Math.sin(angle) * distance };
       if (!isOnStreet(place.x, place.y) && canStand(place.x, place.y, []) && isClearTo(person, place, near.buildings)) return place;
     }
@@ -277,7 +301,7 @@ function wander(person, time) {
   person.blockedTime = 0;
   person.goalDistance = Infinity;
 
-  // Running from the police? Then check for a better way to go twice a second.
+  // Running from danger? Then check for a better way to go twice a second.
   if (person.scared > 0) {
     person.strollTime = (person.strollTime || 0) - time;
     if (person.strollTime <= 0) {
@@ -313,15 +337,15 @@ function updatePeople(time) {
   for (let i = 0; i < tries && people.length < PEDESTRIAN_COUNT; i++) tryToAddPedestrian();
   fillStreets = false;
 
-  const chasers = isChasing() ? responders.filter(isChaser) : [];
+  const dangers = findDangers();
   for (const person of people) {
-    watchForPolice(person, chasers, time);
+    watchForDanger(person, dangers, time);
     const { x, y } = person;
     if (!jumpAside(person, time)) wander(person, time);
     if (person.runLeft > 0) {
       // This driver just lost their vehicle. Have they run far enough?
       person.runLeft -= Math.hypot(person.x - x, person.y - y);
-      if (person.runLeft <= 0 && person.seenPolice <= 0) person.scared = 0;
+      if (person.runLeft <= 0 && person.seenDanger <= 0) person.scared = 0;
     }
   }
   dodgeResponders();

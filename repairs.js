@@ -240,7 +240,7 @@ function updateRepairs(time) {
 // Is the player on foot, close to something that's about to explode?
 function isInDanger() {
   return player.onFoot && parked.some(function (vehicle) {
-    return vehicle.fuse > 0 && Math.hypot(vehicle.x - player.x, vehicle.y - player.y) < BLAST_DISTANCE + 5;
+    return vehicle.fuse > 0 && Math.hypot(vehicle.x - player.x, vehicle.y - player.y) < BLAST_DISTANCE * blastSize(vehicle) + 5;
   });
 }
 

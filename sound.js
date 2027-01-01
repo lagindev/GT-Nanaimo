@@ -328,8 +328,15 @@ function playCrash(speed) {
 }
 
 // A sharp crack, a huge deep thump, echoes that roll away like thunder, then bits of metal landing.
-function playExplosion(loudness) {
+// "isHuge" is for fuel tankers. It adds a deep roar that rumbles on for much longer.
+function playExplosion(loudness, isHuge = false) {
   if (!audio) return;
+  if (isHuge) {
+    playBurst("lowpass", 1400, 60, 2 * loudness, 4);
+    for (const [wait, pitch, volume] of [[0.6, 300, 2], [1.8, 240, 1.7], [3.2, 200, 1.4], [4.8, 160, 1]]) {
+      playBurst("lowpass", pitch, 45, volume * loudness, 4, wait);
+    }
+  }
   playBurst("lowpass", 4500, 300, 0.9 * loudness, 0.4);
   playBurst("lowpass", 700, 90, 1.5 * loudness, 2);
   // Each echo is later, lower and quieter than the one before.

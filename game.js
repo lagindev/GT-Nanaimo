@@ -435,12 +435,15 @@ function draw() {
   pen.fillRect(0, 0, canvas.width, canvas.height);
 
   // Move the map so the car is in the middle of the screen.
-  pen.setTransform(zoom, 0, 0, zoom, canvas.width / 2 - player.x * zoom, canvas.height / 2 - player.y * zoom);
+  const shake = screenShake(); // damage.js
+  pen.setTransform(zoom, 0, 0, zoom, canvas.width / 2 - (player.x + shake.x) * zoom, canvas.height / 2 - (player.y + shake.y) * zoom);
   pen.lineCap = "round";
   pen.lineJoin = "round";
 
+  drawWaves(halfWidth, halfHeight); // waves.js
   fill(near.land, "#a9b98d");
   fill(near.parks, "#7fa765");
+  drawWash(halfWidth, halfHeight);
   fill(near.water, "#2f6f8f");
   fill(near.parking, "#8b8f91");
   fill(near.piers.filter(function (pier) { return pier.closed; }), "#a58a68");
@@ -672,6 +675,7 @@ function loop(now) {
     updateRescue(time);
     updateDamage(time);
     updateRepairs(time);
+    updateWaves(time);
   }
   draw();
   drawMiniMap();

@@ -20,6 +20,9 @@ const CHAIN_DISTANCE = 20;    // how far an explosion reaches to damage other ve
 const EXPLOSION_TIME = 2;     // how many seconds the fireball lasts
 const RING_TIME = 0.6;        // how many seconds the shockwave ring takes to spread out
 const SLOWEST_SHARE = 0.75;   // a burning car only reaches this much of its top speed
+const INSTANT_SPEED = 27.78;  // crash this fast and a fuel tanker blows up right away (27.78 is 100 km/h)
+const TANKER_TIME = 2.5;      // a burning tanker takes this many times longer to blow, so you can run
+const SHAKE = 1.2;            // how much a tanker explosion shakes the screen, in metres (0 turns it off)
 const COOKED_SCREEN_TIME = 4; // how long the "COOKED!" screen stays up
 
 let cookedTime = 0;           // counts down while the "COOKED!" screen is up
@@ -32,32 +35,52 @@ function isGameOver() {
   return bustedTime > 0 || cookedTime > 0;
 }
 
+// How many times bigger than normal is this vehicle's explosion? (The sizes are in trucks.js.)
+function blastSize(vehicle) {
+  return (vehicle.kind && vehicle.kind.blast) || 1;
+}
+
+// Fuel tankers blow up right away in a fast crash.
+function isInstantBlast(vehicle, speed) {
+  return blastSize(vehicle) > 1 && Math.abs(speed) >= INSTANT_SPEED;
+}
+
 // ---------- Counting hits ----------
 
 // game.js calls this whenever the player crashes. "other" is the vehicle you hit, if there is one.
 function damagePlayer(speed, other) {
-  const isNewHit = !(player.hitWait > 0);
+  let isNewHit = !(player.hitWait > 0);
   player.hitWait = HIT_WAIT; // Scraping along a wall is only one hit.
-  if (!isNewHit || Math.abs(speed) < HIT_SPEED || player.fuse > 0) return;
+  if (isInstantBlast(player, speed)) isNewHit = true;
+  if (!isNewHit || Math.abs(speed) < HIT_SPEED) return;
 
   addHits(player, 1, speed, other);
 }
 
 // Damage a vehicle that someone else is driving, or nobody is.
 function damageOther(vehicle, speed, other) {
-  const isNewHit = !(vehicle.hitWait > 0);
+  let isNewHit = !(vehicle.hitWait > 0);
   vehicle.hitWait = HIT_WAIT;
+  if (isInstantBlast(vehicle, speed)) isNewHit = true;
   if (!isNewHit || Math.abs(speed) < HIT_SPEED) return;
   addHits(vehicle, Math.abs(speed) > FAST_CRASH ? OTHER_HITS * 2 : OTHER_HITS, speed, other);
 }
 
 function addHits(vehicle, count, speed, other) {
-  if (vehicle.isWreck || vehicle.fuse > 0) return;
+  if (vehicle.isWreck) return;
+  const isInstant = isInstantBlast(vehicle, speed);
+  if (vehicle.fuse > 0) {
+    if (isInstant) vehicle.fuse = 0.01; // It was already burning. Now it goes off!
+    return;
+  }
+  if (isInstant) count = MOST_HITS;
   vehicle.hits = Math.min(MOST_HITS, (vehicle.hits || 0) + count);
   addDent(vehicle, speed, other);
   if (vehicle.hits >= ROUGH_HITS) playGlass(loudnessAt(vehicle));
   if (vehicle.hits >= MOST_HITS) {
     vehicle.fuse = vehicle === player ? BLOW_UP_TIME : OTHER_BLOW_UP_TIME;
+    if (blastSize(vehicle) > 1) vehicle.fuse *= TANKER_TIME;
+    if (isInstant) vehicle.fuse = 0.01; // updateDamage blows it up a moment from now
     if (vehicle !== player && !parked.includes(vehicle)) abandon(vehicle);
   }
 }
@@ -131,28 +154,68 @@ function damagedSpeed(vehicle) {
 function blowUp(vehicle) {
   vehicle.fuse = 0;
   vehicle.isWreck = true;
-  vehicle.smokeTime = 20; // seconds it keeps smoking
+  const size = blastSize(vehicle);
+  const isHuge = size > 1;
+  const deadly = BLAST_DISTANCE * size;
+  vehicle.smokeTime = 20 * size; // seconds it keeps smoking
   vehicle.speed = 0;
-  explosions.push({ x: vehicle.x, y: vehicle.y, age: 0 });
-  playExplosion(Math.max(0.2, loudnessAt(vehicle)));
+  explosions.push({ x: vehicle.x, y: vehicle.y, age: 0, size, life: isHuge ? EXPLOSION_TIME * 2 : EXPLOSION_TIME });
+  if (isHuge) addFireballs(vehicle, deadly);
+  playExplosion(Math.max(isHuge ? 0.5 : 0.2, loudnessAt(vehicle)), isHuge);
 
   // Other vehicles close by are damaged too. This can set off a chain reaction!
   for (const other of allVehicles().concat(player)) {
     const distance = Math.hypot(vehicle.x - other.x, vehicle.y - other.y);
     if (other === vehicle || other.onFoot) continue;
     // It's stronger and reaches further for everyone but you.
-    if (other === player && distance < BLAST_DISTANCE) addHits(other, BLAST_HITS, 20, vehicle);
-    if (other !== player && distance < CHAIN_DISTANCE) addHits(other, CHAIN_HITS, 20, vehicle);
+    const wasBurning = other.fuse > 0;
+    if (isHuge && distance < deadly) {
+      addHits(other, MOST_HITS, 20, vehicle); // Anything this close to a tanker catches fire.
+    } else if (other === player) {
+      if (distance < (isHuge ? CHAIN_DISTANCE * size : deadly)) addHits(other, BLAST_HITS, 20, vehicle);
+    } else if (distance < CHAIN_DISTANCE * size) {
+      addHits(other, CHAIN_HITS, 20, vehicle);
+    }
+    // They go off one after another, instead of all at once.
+    if (isHuge && other !== player && !wasBurning && other.fuse > 0) other.fuse += Math.random() * 2;
   }
 
   // A car protects you from someone else's explosion, but on foot you need to be far away.
   const isInside = vehicle === player;
-  const isTooClose = player.onFoot && Math.hypot(vehicle.x - player.x, vehicle.y - player.y) < BLAST_DISTANCE;
+  const isTooClose = player.onFoot && Math.hypot(vehicle.x - player.x, vehicle.y - player.y) < deadly;
   if ((isInside || isTooClose) && !isGameOver()) {
     cookedTime = COOKED_SCREEN_TIME; // game.js takes the player to the police station after this
     player.speed = 0;
   }
   if (vehicle === lastCar) lastCar = null; // The mini-map doesn't need to show it any more.
+}
+
+// A tanker's fuel throws smaller fireballs all around it, each a little later than the last.
+function addFireballs(vehicle, reach) {
+  for (let i = 1; i <= 10; i++) {
+    const angle = Math.random() * Math.PI * 2;
+    const distance = reach * (0.4 + Math.random() * 0.8);
+    explosions.push({
+      x: vehicle.x + Math.cos(angle) * distance,
+      y: vehicle.y + Math.sin(angle) * distance,
+      age: -0.13 * i, // it doesn't show until its age reaches 0
+      size: 0.6 + Math.random() * 0.7,
+      life: EXPLOSION_TIME,
+      noRing: true,
+    });
+  }
+}
+
+// How far to move the picture right now, in metres. It's 0 unless a tanker just blew up.
+function screenShake() {
+  let strength = 0;
+  for (const explosion of explosions) {
+    if (explosion.size <= 1.5) continue;
+    const fading = Math.max(0, 1 - explosion.age / 1.5); // it stops after 1.5 seconds
+    const distance = Math.hypot(explosion.x - player.x, explosion.y - player.y);
+    strength = Math.max(strength, SHAKE * fading * Math.max(0, 1 - distance / 200));
+  }
+  return { x: (Math.random() - 0.5) * 2 * strength, y: (Math.random() - 0.5) * 2 * strength };
 }
 
 // ---------- Every moment ----------
@@ -182,7 +245,7 @@ function updateDamage(time) {
   }
   puffs = puffs.filter((puff) => puff.age < puff.life);
   for (const explosion of explosions) explosion.age += time;
-  explosions = explosions.filter((explosion) => explosion.age < EXPLOSION_TIME);
+  explosions = explosions.filter((explosion) => explosion.age < explosion.life);
 }
 
 // Smoke comes out of the engine, at the front.
@@ -194,7 +257,7 @@ function addPuff(vehicle) {
     y: vehicle.y + Math.sin(vehicle.angle) * front + (Math.random() - 0.5) * 0.8,
     driftX: 0.8 + Math.random() * 0.8, // the wind blows it away
     driftY: -1 - Math.random() * 0.8,
-    size: isBad ? 1 : 0.7,
+    size: (isBad ? 1 : 0.7) * (vehicle.isWreck ? blastSize(vehicle) : 1),
     color: isBad ? "#23282b" : "#c9cfd2",
     age: 0,
     life: 1.2 + Math.random() * 0.8,
@@ -286,7 +349,7 @@ function drawWreck(vehicle) {
   pen.translate(vehicle.x, vehicle.y);
   pen.fillStyle = "rgba(20, 20, 20, 0.45)"; // a scorch mark on the ground
   pen.beginPath();
-  pen.arc(0, 0, l * 0.75, 0, Math.PI * 2);
+  pen.arc(0, 0, l * 0.75 * blastSize(vehicle), 0, Math.PI * 2);
   pen.fill();
   pen.rotate(vehicle.angle);
   pen.fillStyle = "#26211f";
@@ -310,9 +373,10 @@ function drawSmoke() {
     pen.fill();
   }
   for (const explosion of explosions) {
-    drawRing(explosion);
-    const howOld = explosion.age / EXPLOSION_TIME;
-    const size = BLAST_DISTANCE * 1.4 * (1 - (1 - howOld) ** 4); // grows quickly, then slows down
+    if (explosion.age < 0) continue; // this fireball hasn't started yet
+    if (!explosion.noRing) drawRing(explosion);
+    const howOld = explosion.age / explosion.life;
+    const size = explosion.size * BLAST_DISTANCE * 1.4 * (1 - (1 - howOld) ** 4); // grows quickly, then slows down
     for (const [color, scale] of [["#3a3532", 1], ["#e8431f", 0.85], ["#ff9d2e", 0.6], ["#fff1b8", 0.35]]) {
       pen.globalAlpha = 1 - howOld;
       pen.fillStyle = color;
@@ -326,14 +390,15 @@ function drawSmoke() {
 
 // The shockwave: a ring that spreads out as far as the explosion can damage other vehicles.
 function drawRing(explosion) {
-  const howFar = explosion.age / RING_TIME; // 0 is the start and 1 is the full distance
+  const ringTime = RING_TIME * (explosion.life / EXPLOSION_TIME); // a bigger ring takes longer
+  const howFar = explosion.age / ringTime; // 0 is the start and 1 is the full distance
   if (howFar >= 1) return;
 
-  const thickness = 0.4 + 2 * (1 - howFar); // gets thinner as it spreads
+  const thickness = (0.4 + 2 * (1 - howFar)) * explosion.size; // gets thinner as it spreads
   pen.globalAlpha = 0.9 * (1 - howFar ** 3); // stays bright, then fades quickly at the end
   pen.strokeStyle = "#fff6dc";
   pen.lineWidth = thickness;
   pen.beginPath();
-  pen.arc(explosion.x, explosion.y, Math.max(0, CHAIN_DISTANCE * howFar - thickness / 2), 0, Math.PI * 2);
+  pen.arc(explosion.x, explosion.y, Math.max(0, CHAIN_DISTANCE * explosion.size * howFar - thickness / 2), 0, Math.PI * 2);
   pen.stroke();
 }
