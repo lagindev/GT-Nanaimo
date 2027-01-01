@@ -51,6 +51,7 @@ function makePedestrian(x, y, angle) {
   person.noticed = 0; // how long they've been watching you come at them
   person.jumping = 0; // counts down while they jump aside
   person.scared = 0;  // counts down while they run from danger
+  person.sidewalkSpot = 0.3 + Math.random() * 0.6; // which part of the sidewalk they like (see sidewalks.js)
   person.seenDanger = 0; // how long they've been watching a police car, fire or explosion
   return person;
 }
@@ -320,6 +321,13 @@ function wander(person, time) {
     person.heading = streetDirection(person);
     if (Math.random() < 0.15) person.heading += Math.PI; // Turn back sometimes.
     if (Math.random() < 0.2) person.waiting = 1 + Math.random() * 2;
+  }
+  // Is there a sidewalk close by? Then follow it. They check twice a second.
+  person.nextLook = (person.nextLook || 0) - time;
+  if (person.nextLook <= 0) {
+    person.nextLook = 0.4 + Math.random() * 0.2;
+    const direction = followSidewalk(person); // sidewalks.js
+    if (direction !== null) person.heading = direction;
   }
   // The last part means "never step onto the street".
   if (walk(person, person.heading, STROLL_SPEED, time, STROLL_TURNS, vehiclesToAvoid(), isOnStreet)) {

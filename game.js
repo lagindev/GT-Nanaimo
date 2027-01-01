@@ -97,6 +97,7 @@ function updateNear() {
       });
     }
   }
+  near.sidewalks = findSidewalks(near.roads); // sidewalks.js
   listX = player.x;
   listY = player.y;
 }
@@ -455,6 +456,8 @@ function draw() {
   stroke(near.paths, "#d3c9b0", 1.5);
   stroke(near.rails, "#5d4a3c", 1.5);
 
+  drawSidewalks(visible(near.sidewalks)); // sidewalks.js
+
   // Roads: a light edge first, then the pavement, then the painted lines.
   const roads = visible(near.roads);
   for (const road of roads) {
@@ -701,6 +704,7 @@ function loop(now) {
     updateLights(time);
     updateResponder(time);
     updateBarriers(time);
+    updateSidewalks();
     updateTraffic(time);
     updateShoved(time);
     updateParked(time);
