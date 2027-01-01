@@ -8,12 +8,13 @@ const SEE_DISTANCE = 16;      // how far away they notice you driving at them, i
 const SLOWEST_REACTION = 0.9; // some people take this many seconds to react, and others are quicker
 const JUMP_SPEED = 5.5;       // how fast they jump aside, in metres per second
 const SQUISH_SPEED = 6;       // hitting someone slower than this just pushes them (6 is about 22 km/h)
-const SHOCK_TIME = 2.5;       // seconds they stand still after losing their vehicle
+const SHOCK_TIME = 2.5;       // seconds officers and rescue crews stand still after losing their vehicle
 const STROLL_SPEED = 1.4;     // how fast they wander, in metres per second
 const HURRY_SPEED = 3;        // how fast they get off the road
 const FEAR_DISTANCE = 45;     // during a chase, they run from police cars closer than this, in metres
 const SPRINT_SPEED = 6;       // how fast they run away (you run at 6.5)
 const PANIC_TIME = 3;         // seconds they keep running after the police car has gone
+const CARJACK_RUN = 20;       // how many metres a driver sprints after losing their vehicle
 const ROAD_EDGE = 1.2;        // how far they stay from the road, in metres
 const CLOTHES_COLORS = ["#4f8f6b", "#8a4fa3", "#d97b3a", "#e8e4da", "#3f6fb0", "#c25b78"];
 const HAIR_COLORS = ["#2a1c14", "#5a3a22", "#a8763e", "#c9c4bb", "#111111"];
@@ -27,12 +28,15 @@ function pickOne(list) {
   return list[Math.floor(Math.random() * list.length)];
 }
 
-// walking.js calls this when the player takes a vehicle that had a driver.
+// walking.js calls this when the player takes a vehicle that had a driver. They run for it!
 function leaveDriverBehind(vehicle) {
   const door = findDoor(vehicle);
   if (door === null) return;
-  const driver = makePedestrian(door.x, door.y, Math.atan2(vehicle.y - door.y, vehicle.x - door.x));
-  driver.waiting = SHOCK_TIME;
+  const away = Math.atan2(door.y - vehicle.y, door.x - vehicle.x);
+  const driver = makePedestrian(door.x, door.y, away);
+  driver.fleeAngle = away;
+  driver.runLeft = CARJACK_RUN;
+  driver.scared = CARJACK_RUN / SPRINT_SPEED + 3; // a few extra seconds, in case something is in the way
   people.push(driver);
 }
 
@@ -181,6 +185,9 @@ function awayFrom(person, cars) {
 function findEscape(person) {
   let best = person.fleeAngle;
   let bestScore = 0;
+  const vehicles = vehiclesToAvoid().filter(function (vehicle) {
+    return Math.hypot(vehicle.x - person.x, vehicle.y - person.y) < 14 && !vehiclesTouch(vehicle, person);
+  });
   for (let i = 0; i < 16; i++) {
     // Start with straight away, then look further and further to each side.
     const turn = (Math.ceil(i / 2) / 8) * Math.PI * (i % 2 === 0 ? 1 : -1);
@@ -189,7 +196,7 @@ function findEscape(person) {
     for (let distance = 1.5; distance <= 7.5; distance += 1.5) {
       const x = person.x + Math.cos(angle) * distance;
       const y = person.y + Math.sin(angle) * distance;
-      if (!canStand(x, y, []) || isOnStreet(x, y)) break;
+      if (!canStand(x, y, vehicles) || isOnStreet(x, y)) break;
       clear = distance;
     }
     const score = clear * (1.2 + Math.cos(turn));
@@ -221,6 +228,8 @@ function findWayOffStreet(person) {
   for (let distance = 2; distance <= 40; distance += 2) {
     for (let i = 0; i < 16; i++) {
       const angle = person.angle + (i / 16) * Math.PI * 2;
+      // Someone who just lost their vehicle won't run back past it.
+      if (person.runLeft > 0 && Math.cos(angle - person.fleeAngle) < 0) continue;
       const place = { x: person.x + Math.cos(angle) * distance, y: person.y + Math.sin(angle) * distance };
       if (!isOnStreet(place.x, place.y) && canStand(place.x, place.y, []) && isClearTo(person, place, near.buildings)) return place;
     }
@@ -307,7 +316,13 @@ function updatePeople(time) {
   const chasers = isChasing() ? responders.filter(isChaser) : [];
   for (const person of people) {
     watchForPolice(person, chasers, time);
+    const { x, y } = person;
     if (!jumpAside(person, time)) wander(person, time);
+    if (person.runLeft > 0) {
+      // This driver just lost their vehicle. Have they run far enough?
+      person.runLeft -= Math.hypot(person.x - x, person.y - y);
+      if (person.runLeft <= 0 && person.seenPolice <= 0) person.scared = 0;
+    }
   }
   dodgeResponders();
   people = people.filter((person) => distanceOffScreen(person.x, person.y) < 60);

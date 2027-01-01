@@ -164,7 +164,7 @@ function spaceBeforeResponderHits(responder, other) {
 function findBestGap(responder, road) {
   // When the player has blocked the road for a while, only worry about getting around them.
   const goingAround = responder.goAround > 0;
-  const others = goingAround ? [] : allVehicles().filter((other) => other !== responder);
+  const others = goingAround ? [] : allVehicles().filter((other) => other !== responder && !other.spot);
   const obstacles = splashTime <= 0 ? others.concat(player) : others;
   const blocks = [];
   for (const other of obstacles) {
@@ -246,6 +246,7 @@ function driveResponder(responder, time) {
   // Slow down for drivers who haven't moved over yet. If one is stuck, squeeze past.
   let trafficSpeed = Infinity;
   for (const other of traffic.concat(parked)) {
+    if (other.spot) continue; // It's in a parking lot, not on the road.
     const space = spaceBeforeResponderHits(responder, other);
     trafficSpeed = Math.min(trafficSpeed, Math.sqrt(other.speed * other.speed + 2 * slowing * space));
   }

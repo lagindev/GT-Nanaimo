@@ -4,7 +4,7 @@
 // ---------- Settings: change these numbers and see what happens! ----------
 
 const TRAFFIC_COUNT = 30;     // the most vehicles at one time (0 turns traffic off)
-const TRUCK_SHARE = 0.2;      // 0.2 means 20 out of every 100 vehicles are trucks
+const TRUCK_SHARE = 0.3;      // 0.3 means 30 out of every 100 are work vehicles (see trucks.js)
 const TRAFFIC_GAP = 25;       // new vehicles appear at least this many metres apart
 const JAM_SIZE = 5;           // drivers start honking when you hold up this many vehicles
 const JAM_PATIENCE = 3;       // seconds they wait before they start
@@ -186,11 +186,10 @@ function tryToAddVehicle() {
   if (!road.one && Math.random() < 0.5) [from, to] = [to, from];
   const step = makeStep(road, from, to);
 
-  const isTruck = Math.random() < TRUCK_SHARE;
   const vehicle = {
-    isTruck: isTruck,
-    length: isTruck ? 8 : 4.6,
-    width: isTruck ? 2.4 : 1.9,
+    isTruck: false,
+    length: 4.6,
+    width: 1.9,
     color: TRAFFIC_COLORS[Math.floor(Math.random() * TRAFFIC_COLORS.length)],
     lane: Math.floor(Math.random() * (road.lanes || 1)),
     mood: 0.85 + Math.random() * 0.25, // Some drivers are faster than others.
@@ -209,6 +208,11 @@ function tryToAddVehicle() {
     ending: false,
   };
 
+  if (Math.random() < TRUCK_SHARE) {
+    const kind = pickWorkVehicle(WORK_VEHICLES.filter((choice) => !choice.bigRoads || road.w >= BIG_ROAD));
+    if (kind) makeWorkVehicle(vehicle, kind);
+  }
+
   const offset = laneOffset(road, vehicle.lane);
   vehicle.path = [{ x: step.x - step.dy * offset, y: step.y + step.dx * offset, step: step, at: 0 }];
   planAhead(vehicle);
@@ -226,6 +230,7 @@ function tryToAddVehicle() {
   if (off > 60 || (off < 10 && !fillView)) return;
   if (Math.hypot(vehicle.x - player.x, vehicle.y - player.y) < TRAFFIC_GAP) return;
   for (const other of traffic.concat(parked)) {
+    if (other.spot) continue; // It's in a parking lot, not on the road.
     if (Math.hypot(vehicle.x - other.x, vehicle.y - other.y) < TRAFFIC_GAP) return;
   }
   traffic.push(vehicle);
@@ -518,7 +523,7 @@ function driveVehicle(vehicle, time) {
 
   // Move, but stop if that would mean driving into the player or a vehicle they left behind.
   const { x, y, angle, frontX, frontY, along } = vehicle;
-  const canHit = parked.filter((other) => !vehiclesTouch(vehicle, other));
+  const canHit = parked.filter((other) => !other.spot && !vehiclesTouch(vehicle, other));
   vehicle.along += vehicle.speed * time;
   planAhead(vehicle);
   placeVehicle(vehicle);
@@ -585,17 +590,12 @@ function drawVehicle(vehicle) {
   pen.save();
   pen.translate(vehicle.x, vehicle.y);
   pen.rotate(vehicle.angle);
-  pen.fillStyle = vehicle.color;
-  pen.fillRect(-l / 2, -w / 2, l, w);
-  pen.fillStyle = "#1c2830"; // windows
-  if (vehicle.isTruck) {
-    pen.fillRect(l / 2 - 1.1, -w * 0.42, 0.7, w * 0.84);
-    pen.fillStyle = "#dfe3e4"; // the cargo box
-    pen.fillRect(-l / 2, -w / 2, l - 2.2, w);
-    pen.strokeStyle = "#8e989c";
-    pen.lineWidth = 0.2;
-    pen.strokeRect(-l / 2 + 0.1, -w / 2 + 0.1, l - 2.4, w - 0.2);
+  if (vehicle.kind) {
+    vehicle.kind.draw(l, w, vehicle.color); // trucks.js
   } else {
+    pen.fillStyle = vehicle.color;
+    pen.fillRect(-l / 2, -w / 2, l, w);
+    pen.fillStyle = "#1c2830"; // windows
     pen.fillRect(l * 0.12, -w * 0.4, l * 0.16, w * 0.8);
     pen.fillRect(-l * 0.36, -w * 0.4, l * 0.1, w * 0.8);
   }

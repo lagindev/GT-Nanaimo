@@ -19,7 +19,7 @@ const PASS_PATIENCE = 2;      // seconds before drivers go around a vehicle you 
 
 const hintBox = document.getElementById("hint");
 
-let parked = [];              // vehicles you've driven and left behind
+let parked = [];              // vehicles you've left behind, and the empty cars in parking lots (see lots.js)
 let lastCar = null;           // the vehicle you got out of most recently (the mini-map shows it)
 
 let headStart = 0;            // counts down after you get out
@@ -193,6 +193,7 @@ function getIn(vehicle) {
 
   if (isParked) {
     player = vehicle;
+    vehicle.spot = null; // It isn't in a parking lot spot any more.
   } else {
     // Keep how it looks, but forget everything about its old driver.
     player = {
@@ -204,6 +205,7 @@ function getIn(vehicle) {
       width: vehicle.width,
       color: vehicle.color,
       isTruck: vehicle.isTruck,
+      kind: vehicle.kind, // what sort of work vehicle it is, if it's one (see trucks.js)
       type: vehicle.type,
       hits: vehicle.hits || 0, // It keeps any damage it already had.
       dents: vehicle.dents || [],
@@ -224,6 +226,7 @@ function getIn(vehicle) {
 // Start again in the red car, such as after being busted.
 function startOver(place) {
   parked = [];
+  emptyLots(); // lots.js
   lastCar = null;
   player = redCar;
   redCar.isWreck = false;
@@ -240,6 +243,7 @@ function startOver(place) {
 function updateParked(time) {
   headStart = Math.max(0, headStart - time);
   nextHeadStartIn = Math.max(0, nextHeadStartIn - time);
+  updateLots(time); // lots.js
   parked = parked.filter(function (vehicle) {
     if (vehicle.isWreck) return distanceOffScreen(vehicle.x, vehicle.y) < 20;
     return vehicle === redCar || vehicle === lastCar || distanceOffScreen(vehicle.x, vehicle.y) < 150;
@@ -278,6 +282,7 @@ function passParked(vehicle, speed, time) {
 
   let waiting = false;
   for (const other of parked) {
+    if (other.spot) continue; // Cars in parking lots aren't in the way.
     if (vehicle.passing && vehicle.passing.around === other) {
       // Creep along until we've moved over, then drive past slowly.
       speed = Math.min(speed, Math.abs(vehicle.shift - vehicle.passing.shift) > 0.2 ? 1.5 : 5);
