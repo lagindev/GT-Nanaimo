@@ -163,6 +163,11 @@ canvas {
   margin: 0;
 }
 
+/* The About page has a lot of writing, so it's wider. */
+#menu-about {
+  width: 560px;
+}
+
 /* The writing on the About page. */
 #menu-about p {
   margin: 0;

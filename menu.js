@@ -59,7 +59,7 @@ function showControlsPage() {
 function showAboutPage() {
   mainPage.hidden = true;
   aboutPage.hidden = false;
-  aboutBackButton.focus();
+  aboutBackButton.focus({ preventScroll: true }); // Start reading at the top on small screens.
 }
 
 // ---------- Saving and loading ----------
