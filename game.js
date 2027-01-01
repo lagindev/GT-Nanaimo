@@ -320,7 +320,8 @@ function update(time) {
 
   const road = findRoad(player.x, player.y);
   const smooth = road || isInsideAny(near.parking, player.x, player.y) || isOnPier(player.x, player.y);
-  const topSpeed = smooth ? TOP_SPEED * damagedSpeed(player) : OFF_ROAD_SPEED;
+  const fastest = canRam(player) ? TRUCK_TOP_SPEED : TOP_SPEED; // big trucks are slower (see ramming.js)
+  const topSpeed = smooth ? fastest * damagedSpeed(player) : OFF_ROAD_SPEED;
 
   const up = keys.ArrowUp || keys.KeyW;
   const down = keys.ArrowDown || keys.KeyS;
@@ -352,7 +353,8 @@ function update(time) {
   player.x += Math.cos(player.angle) * player.speed * time;
   player.y += Math.sin(player.angle) * player.speed * time;
 
-  const hitVehicle = findHitVehicle(overlapping);
+  // Big trucks push other vehicles out of the way (see ramming.js). Everything else stops when it hits one.
+  const hitVehicle = canRam(player) ? ramThrough(overlapping, time) : findHitVehicle(overlapping);
   if (responders.includes(hitVehicle)) {
     bumpResponder(hitVehicle);
   } else if (hitVehicle && !parked.includes(hitVehicle)) {
@@ -695,6 +697,7 @@ function loop(now) {
     updateLights(time);
     updateResponder(time);
     updateTraffic(time);
+    updateShoved(time);
     updateParked(time);
     updatePeople(time);
     updateRescue(time);

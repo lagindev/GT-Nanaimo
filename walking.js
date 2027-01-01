@@ -194,6 +194,7 @@ function getIn(vehicle) {
   if (isParked) {
     player = vehicle;
     vehicle.spot = null; // It isn't in a parking lot spot any more.
+    if (vehicle.driverInside) letDriverOut(vehicle); // ramming.js
   } else {
     // Keep how it looks, but forget everything about its old driver.
     player = {
