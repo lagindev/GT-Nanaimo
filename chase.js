@@ -202,6 +202,7 @@ function isClearTo(responder, place, buildings) {
 // Remember where the player has been.
 function addToTrail(trail) {
   const last = trail[trail.length - 1];
+  if (player.isBoat) return; // Nobody can follow you out to sea.
   if (splashTime <= 0 && Math.hypot(player.x - last.x, player.y - last.y) > 3) {
     trail.push({ x: player.x, y: player.y });
   }
@@ -330,7 +331,7 @@ function changeItsMind(responder, time) {
 function tryShortcut(responder) {
   const distance = Math.hypot(player.x - responder.x, player.y - responder.y);
   const isClosest = placeInLine(responder) === 0; // The closest one stays behind you.
-  if (responder.shortcutTime > 0 || player.onFoot || splashTime > 0 || player.speed < 8) return;
+  if (responder.shortcutTime > 0 || player.onFoot || player.isBoat || splashTime > 0 || player.speed < 8) return;
   if (distance < 20 || distance > 250 || (isClosest && distance < 60)) return;
 
   // Guess where the player will be in a few seconds.
@@ -752,7 +753,7 @@ function findWayTo(target, reach) {
 
 // "type" is what to send: a police car, or a SWAT truck (see swat.js).
 function sendBackup(type) {
-  const trail = findWayTo(player, player.onFoot ? 80 : 20);
+  const trail = findWayTo(player, player.onFoot || player.isBoat ? 80 : 20);
   if (trail === null || trail.length < 4) return false;
   const angle = Math.atan2(trail[3].y - trail[0].y, trail[3].x - trail[0].x);
   const police = newResponder(type, trail[0].x, trail[0].y, angle);
@@ -782,19 +783,22 @@ function updateChase(time) {
     updateRoadblock(time);
     updateOfficers(time);
     checkBusted(time);
-    if (chaseTime <= 0) {
-      stopChase();
-      calmTime = 5;
-      for (const responder of responders) {
-        if (responder.scene) continue; // It still has someone to help.
-        responder.leaving = true; // Time to go home.
-        responder.age = LONGEST_TRIP;
-      }
-    }
+    if (chaseTime <= 0) escapeChase();
   } else {
     updateOfficers(time); // They may still be walking back to their cars.
   }
   showChase();
+}
+
+// You got away! This happens when the countdown ends, or when you take a boat (see boats.js).
+function escapeChase() {
+  stopChase();
+  calmTime = 5;
+  for (const responder of responders) {
+    if (responder.scene) continue; // It still has someone to help.
+    responder.leaving = true; // Time to go home.
+    responder.age = LONGEST_TRIP;
+  }
 }
 
 // Have the police caught the player?
@@ -816,7 +820,7 @@ function checkBusted(time) {
 }
 
 function getBusted() {
-  bustedTime = BUSTED_SCREEN_TIME; // game.js takes the player to the police station after this
+  bustedTime = BUSTED_SCREEN_TIME; // game.js takes the player to the closest police station after this
   player.speed = 0;
 }
 

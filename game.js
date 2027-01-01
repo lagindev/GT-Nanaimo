@@ -18,10 +18,6 @@ const CAR_COLOR = "#e0312f";
 const MINI_SIZE = 220;        // how many pixels wide the mini-map is
 const MINI_RANGE = 2000;      // how many metres of the city it shows
 
-// The game starts on Prideaux Street, in front of the police station.
-const START = { x: -292.9, y: 326.2, angle: 1.004 };
-const POLICE_STATION = "Police Station"; // the building that gets a police badge
-
 // ---------- Setup ----------
 
 const canvas = document.getElementById("game");
@@ -68,6 +64,8 @@ for (const name in MAP) {
   }
 }
 
+nameStations(); // stations.js
+
 // Building outlines join back to where they started.
 for (const building of MAP.buildings) {
   building.closed = true;
@@ -104,6 +102,7 @@ function updateNear() {
   listY = player.y;
 }
 setUpCrosswalks(); // crosswalks.js
+setUpBoats(); // boats.js
 updateNear();
 window.addEventListener("resize", updateNear);
 
@@ -294,16 +293,16 @@ function update(time) {
     return;
   }
 
-  // After the "BUSTED!" screen, start again at the police station.
+  // After the "BUSTED!" screen, start again outside the closest police station (see stations.js).
   if (bustedTime > 0) {
     bustedTime -= time;
     updateSound(0, false, false, false);
     speedBox.textContent = "0 km/h";
-    if (bustedTime <= 0) startOver(START);
+    if (bustedTime <= 0) startOver(nearestStation(player));
     return;
   }
 
-  // The same goes for the "COOKED!" screen, after an explosion (see damage.js).
+  // After the "COOKED!" screen, start again at the Bastion (see damage.js).
   if (cookedTime > 0) {
     cookedTime -= time;
     updateSound(0, false, false, false);
@@ -319,6 +318,10 @@ function update(time) {
 
   if (player.onFoot) {
     updateWalking(time);
+    return;
+  }
+  if (player.isBoat) {
+    driveBoat(time); // boats.js
     return;
   }
 
@@ -455,6 +458,7 @@ function draw() {
   fill(near.water, "#2f6f8f");
   fill(near.parking, "#8b8f91");
   fill(near.piers.filter(function (pier) { return pier.closed; }), "#a58a68");
+  drawBoats(); // boats.js
   stroke(near.piers, "#a58a68", 3);
   stroke(near.paths, "#d3c9b0", 1.5);
   stroke(near.rails, "#5d4a3c", 1.5);
@@ -485,7 +489,8 @@ function draw() {
   drawTraffic();
   parked.forEach(drawVehicle);
   responders.forEach(drawVehicle);
-  if (!player.onFoot && splashTime <= 0) drawVehicle(player);
+  if (player.isBoat) drawBoat(player);
+  else if (!player.onFoot && splashTime <= 0) drawVehicle(player);
   drawPeople();
   drawTrees(); // trees.js
   drawSmoke();
@@ -525,6 +530,7 @@ function draw() {
     pen.fillText("SPLASH!", 0, -40);
   }
   drawGuide();
+  drawSpeech(); // boats.js
   if (bustedTime > 0) drawBigMessage("BUSTED!", "Save it for the station, let's go!");
   if (cookedTime > 0) drawBigMessage("COOKED!", "Your ride is toast, and so are you!");
 }
@@ -711,6 +717,7 @@ function loop(now) {
     updateResponder(time);
     updateBarriers(time);
     updateSidewalks();
+    updateBoats(time);
     updateTraffic(time);
     updateShoved(time);
     updateParked(time);

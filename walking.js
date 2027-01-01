@@ -144,7 +144,7 @@ function distanceToVehicle(vehicle, x, y) {
 function findRide() {
   let best = null;
   let nearest = ENTER_DISTANCE;
-  for (const vehicle of allVehicles()) {
+  for (const vehicle of allVehicles().concat(boats)) {
     if (vehicle.isWreck || vehicle.fuse > 0) continue; // Nobody wants to get into that!
     const distance = distanceToVehicle(vehicle, player.x, player.y);
     if (distance < nearest && Math.abs(vehicle.speed) < ENTER_SPEED) {
@@ -164,7 +164,10 @@ function getInOrOut() {
   if (splashTime > 0 || isGameOver()) return;
   if (player.onFoot) {
     const ride = findRide();
-    if (ride) getIn(ride);
+    if (ride && ride.isBoat) takeBoat(ride); // boats.js
+    else if (ride) getIn(ride);
+  } else if (player.isBoat) {
+    if (leaveBoat()) giveHeadStart();
   } else {
     getOut();
   }
@@ -178,12 +181,16 @@ function getOut() {
   player.braking = false;
   parked.push(player);
   lastCar = player;
-  if (nextHeadStartIn <= 0) {
-    headStart = HEAD_START;
-    nextHeadStartIn = HEAD_START_WAIT; // so you can't hop in and out to stay safe forever
-  }
+  giveHeadStart();
   player = makePerson(door.x, door.y, player.angle - Math.PI / 2);
   playDoor();
+}
+
+// Officers can't grab you for a moment after you get out.
+function giveHeadStart() {
+  if (nextHeadStartIn > 0) return;
+  headStart = HEAD_START;
+  nextHeadStartIn = HEAD_START_WAIT; // so you can't hop in and out to stay safe forever
 }
 
 function getIn(vehicle) {
@@ -229,6 +236,7 @@ function getIn(vehicle) {
 function startOver(place) {
   parked = [];
   emptyLots(); // lots.js
+  returnBoats(); // boats.js
   lastCar = null;
   player = redCar;
   redCar.isWreck = false;
@@ -260,7 +268,9 @@ function showHint() {
   if (isUrgent) {
     // Nothing matters more than getting away!
   } else if (ride) {
-    hint = isSwat(ride) ? "Press E to take the SWAT truck (5 stars!)" : isPoliceCar(ride) ? "Press E to take the police car (5 stars!)" : "Press E to get in";
+    hint = ride.isBoat ? "Press E to take the " + ride.kind.name : isSwat(ride) ? "Press E to take the SWAT truck (5 stars!)" : isPoliceCar(ride) ? "Press E to take the police car (5 stars!)" : "Press E to get in";
+  } else if (player.isBoat && canClimbOut && caughtTime <= 0) {
+    hint = "Press E to climb out";
   } else if (caughtTime > 0) {
     // The player has stopped too close to the police.
     hint = player.onFoot ? "You're about to be busted! Run!" : "You're about to be busted! Drive away, or press E and run!";

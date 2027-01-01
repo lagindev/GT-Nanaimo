@@ -66,8 +66,8 @@ function showAboutPage() {
 
 function saveGame() {
   // If the car is in the water, save the last safe place instead.
-  // On foot, save where you left your vehicle.
-  const place = splashTime > 0 ? safe : player.onFoot ? lastCar || safe : player;
+  // On foot, save where you left your vehicle. In a boat, save the last place you were on a road.
+  const place = splashTime > 0 || player.isBoat ? safe : player.onFoot ? lastCar || safe : player;
   const save = { x: place.x, y: place.y, angle: place.angle, hits: Math.min(place.hits || 0, FIRE_HITS) };
 
   // localStorage only keeps text, so JSON.stringify turns our save into text.

@@ -8,6 +8,11 @@ const ENGINE_PITCH = 35;      // a lower number makes a deeper engine
 const GEARS = 5;
 const HONK_VOLUME = 0.25;
 const SIREN_VOLUME = 0.18;
+const OAR_VOLUME = 1;         // the splash of a rowboat's oars (0 is silent)
+const SAND_VOLUME = 1;        // the swoosh of a boat running up on the shore (0 is silent)
+const SPEEDBOAT_VOLUME = 1;   // the speedboat's V8 engine (0 is silent)
+const SPEEDBOAT_IDLE = 48;    // how fast the V8 runs when you aren't moving: a lower number is a deeper, lazier burble
+const SPEEDBOAT_FULL = 215;   // how fast it runs at top speed: a higher number screams more
 const SHUT_OFF_TIME = 1.5;    // seconds of sitting still before the engine turns off
 const STARTER_TIME = 0.6;     // how long the "ruh-ruh-ruh" lasts, in seconds
 
@@ -22,6 +27,11 @@ let engineFilter;
 let engineVolume;
 let screechVolume;
 let roadVolume;
+let v8Loop;
+let v8Filter;
+let v8Volume;
+let sprayVolume;
+let v8StartTime = null;       // when the speedboat's engine catches, or null when it's off
 let sirenWave;
 let sirenVolume;
 let chopperVolume;
@@ -88,6 +98,8 @@ function startSound() {
   roadFilter.connect(roadVolume);
   roadVolume.connect(mainVolume);
   road.start();
+
+  setUpSpeedboatSound();
 
   // The siren is silent until a first responder comes along.
   sirenVolume = audio.createGain();
@@ -180,6 +192,126 @@ function makeEngineRecording() {
   return recording;
 }
 
+// ---------- The speedboat's V8 ----------
+
+// A V8 has two exhaust pipes, one for each side of the engine. The sides don't take turns evenly:
+// it goes left, right, right, left, right, left, left, right. That uneven beat is the famous V8 burble.
+const V8_SIDES = [0, 1, 1, 0, 1, 0, 0, 1];
+const V8_POPS_PER_SECOND = 100;
+
+function makeV8Recording() {
+  const rate = audio.sampleRate;
+  const pops = 192;
+  const length = Math.round((pops / V8_POPS_PER_SECOND) * rate);
+  const recording = audio.createBuffer(1, length, rate);
+  const samples = recording.getChannelData(0);
+
+  for (let pop = 0; pop < pops; pop++) {
+    const isRight = V8_SIDES[pop % 8] === 1;
+    const wobble = (Math.random() - 0.5) * 0.08;
+    const start = Math.round(((pop + wobble + (isRight ? 0.12 : 0)) / V8_POPS_PER_SECOND) * rate);
+    const loudness = (isRight ? 0.6 : 1) * (0.8 + Math.random() * 0.2);
+    const pitch = isRight ? 150 : 120;
+
+    // Each pop is a big thump, then a wet gurgle, because the exhaust comes out at the waterline.
+    let gurgle = 0;
+    for (let i = 0; i < rate * 0.05; i++) {
+      const t = i / rate;
+      const thump = Math.sin(2 * Math.PI * pitch * t) * Math.exp(-t * 75);
+      const crack = Math.sin(2 * Math.PI * pitch * 3.1 * t) * Math.exp(-t * 160) * 0.45;
+      gurgle += ((Math.random() * 2 - 1) - gurgle) * 0.15; // smoothed noise sounds wet, not hissy
+      const wet = gurgle * Math.exp(-t * 60) * (1 - Math.exp(-t * 400)) * 0.9;
+      samples[(start + i + length) % length] += (thump + crack + wet) * loudness;
+    }
+  }
+
+  let loudest = 0;
+  for (const sample of samples) loudest = Math.max(loudest, Math.abs(sample));
+  for (let i = 0; i < length; i++) samples[i] /= loudest;
+  return recording;
+}
+
+// startSound calls this once. The engine is silent until you take a speedboat.
+function setUpSpeedboatSound() {
+  v8Loop = audio.createBufferSource();
+  v8Loop.buffer = makeV8Recording();
+  v8Loop.loop = true;
+  v8Filter = audio.createBiquadFilter();
+  v8Filter.type = "lowpass";
+  v8Filter.Q.value = 0.7;
+
+  // The exhaust pipes make some notes louder, however fast the engine runs.
+  const deepPipe = audio.createBiquadFilter();
+  deepPipe.type = "peaking";
+  deepPipe.frequency.value = 105;
+  deepPipe.gain.value = 6;
+  const throatyPipe = audio.createBiquadFilter();
+  throatyPipe.type = "peaking";
+  throatyPipe.frequency.value = 320;
+  throatyPipe.gain.value = 8;
+
+  // Squashing the loudest parts adds a growl.
+  const growl = audio.createWaveShaper();
+  const curve = new Float32Array(1025);
+  for (let i = 0; i < curve.length; i++) curve[i] = Math.tanh((i / 512 - 1) * 2.5);
+  growl.curve = curve;
+
+  v8Volume = audio.createGain();
+  v8Volume.gain.value = 0;
+  v8Loop.connect(v8Filter);
+  v8Filter.connect(deepPipe);
+  deepPipe.connect(throatyPipe);
+  throatyPipe.connect(growl);
+  growl.connect(v8Volume);
+  v8Volume.connect(mainVolume);
+  v8Loop.start();
+
+  // Water rushing past the hull.
+  const spray = audio.createBufferSource();
+  spray.buffer = noise;
+  spray.loop = true;
+  const sprayFilter = audio.createBiquadFilter();
+  sprayFilter.type = "bandpass";
+  sprayFilter.frequency.value = 1100;
+  sprayFilter.Q.value = 0.5;
+  sprayVolume = audio.createGain();
+  sprayVolume.gain.value = 0;
+  spray.connect(sprayFilter);
+  sprayFilter.connect(sprayVolume);
+  sprayVolume.connect(mainVolume);
+  spray.start();
+}
+
+// boats.js calls this about 60 times a second while you're in a speedboat.
+function updateSpeedboatSound(speed, gasPressed) {
+  if (!audio) return;
+  const now = audio.currentTime;
+  if (v8StartTime === null) {
+    // You just climbed in, so start the engine. It keeps idling until you get out.
+    v8StartTime = now + STARTER_TIME;
+    playStarter();
+  }
+  const isHeard = now >= v8StartTime;
+  const fraction = Math.min(Math.abs(speed) / SPEEDBOAT_SPEED, 1);
+
+  // Boats have no gears. The engine jumps up when you press the gas, then climbs all the way with your speed.
+  let revs = gasPressed ? 0.3 + fraction * 0.7 : fraction * 0.55;
+  if (now < v8StartTime + 0.35) revs = 0.45; // VROOM, as it catches
+  const pops = SPEEDBOAT_IDLE + (SPEEDBOAT_FULL - SPEEDBOAT_IDLE) * revs;
+  // A heavy engine takes a moment to speed up and slow down, so this glides slowly.
+  v8Loop.playbackRate.setTargetAtTime(pops / V8_POPS_PER_SECOND, now, 0.2);
+  glide(v8Filter.frequency, (gasPressed ? 800 : 650) + revs * 900);
+  glide(v8Volume.gain, isHeard ? (gasPressed ? 0.3 : 0.2) * SPEEDBOAT_VOLUME : 0);
+  glide(sprayVolume.gain, fraction * 0.16);
+}
+
+// updateSound calls this whenever you aren't in a speedboat.
+function stopSpeedboatSound() {
+  v8StartTime = null;
+  glide(v8Volume.gain, 0);
+  glide(sprayVolume.gain, 0);
+}
+
 // Lots of little metal ticks at uneven times.
 function makeRattleRecording() {
   const rate = audio.sampleRate;
@@ -210,6 +342,7 @@ function glide(setting, value) {
 function updateSound(speed, gasPressed, skidding, engineOn, roughness = 0) {
   if (!audio) return;
   const now = audio.currentTime;
+  if (!(player.isBoat && player.kind.name === "speedboat")) stopSpeedboatSound();
 
   // Turn the engine off after sitting still for a while, or after a splash.
   if (speed !== 0 || gasPressed) lastBusyTime = now;
@@ -466,6 +599,72 @@ function playHonk(isTruck, loudness, pitchChange) {
 function playWire() {
   playBurst("bandpass", 4200, 2600, 0.35, 0.18);
   playBurst("bandpass", 3400, 1500, 0.3, 0.3, 0.12);
+}
+
+// One stroke of the oars in a rowboat (see boats.js): a soft swish of water, then a few drips.
+function playOars() {
+  if (!audio) return;
+  playSwish(700 + Math.random() * 200, 0.22 * OAR_VOLUME, 0.07, 0.3, 0);   // the oars dip in
+  playSwish(420 + Math.random() * 120, 0.2 * OAR_VOLUME, 0.3, 0.55, 0.12); // the water swirls past
+  const drips = 2 + Math.floor(Math.random() * 3);
+  for (let i = 0; i < drips; i++) {
+    playDrip(0.55 + i * 0.13 + Math.random() * 0.08, 0.03 * OAR_VOLUME);
+  }
+}
+
+// Moving water. Unlike playBurst, it swells up gently instead of starting with a bang.
+function playSwish(pitch, volume, riseTime, fallTime, wait) {
+  const start = audio.currentTime + wait;
+  const end = start + riseTime + fallTime;
+  const water = audio.createBufferSource();
+  const filter = audio.createBiquadFilter();
+  const fade = audio.createGain();
+  water.buffer = noise;
+  water.loop = true;
+  filter.type = "bandpass";
+  filter.Q.value = 1.4;
+  filter.frequency.setValueAtTime(pitch * 0.7, start);
+  filter.frequency.linearRampToValueAtTime(pitch * 1.3, start + riseTime);
+  filter.frequency.linearRampToValueAtTime(pitch * 0.6, end);
+  fade.gain.setValueAtTime(0, start);
+  fade.gain.linearRampToValueAtTime(volume, start + riseTime);
+  fade.gain.linearRampToValueAtTime(0, end);
+  water.connect(filter);
+  filter.connect(fade);
+  fade.connect(mainVolume);
+  water.start(start, Math.random()); // Start somewhere different each time, so no two sound the same.
+  water.stop(end);
+}
+
+// A boat running up on the sand: "fshhhhh". A faster boat slides for longer, and louder.
+let nextSandSwoosh = 0;       // so that pushing against the shore doesn't play it over and over
+
+function playSandSwoosh(speed) {
+  if (!audio || speed < 0.8 || audio.currentTime < nextSandSwoosh) return;
+  const loudness = Math.min(speed / 20, 1);
+  const seconds = 0.5 + loudness * 0.7;
+  const volume = (0.25 + loudness * 0.55) * SAND_VOLUME;
+  nextSandSwoosh = audio.currentTime + seconds + 0.4;
+  playSwish(2600, volume, 0.06, seconds, 0);                   // sand hissing along the hull
+  playSwish(900, volume * 0.8, 0.1, seconds * 0.8, 0);         // the weight of the boat sliding
+  playSwish(1500, volume * 0.35, 0.25, 0.7, seconds * 0.6);    // a little wave washing up behind it
+}
+
+// A drop of water: a tiny "bloop" that quickly gets higher.
+function playDrip(wait, volume) {
+  const start = audio.currentTime + wait;
+  const drop = audio.createOscillator();
+  const fade = audio.createGain();
+  const pitch = 600 + Math.random() * 500;
+  drop.frequency.setValueAtTime(pitch, start);
+  drop.frequency.exponentialRampToValueAtTime(pitch * 1.7, start + 0.05);
+  fade.gain.setValueAtTime(0, start);
+  fade.gain.linearRampToValueAtTime(volume, start + 0.008);
+  fade.gain.exponentialRampToValueAtTime(0.0005, start + 0.08);
+  drop.connect(fade);
+  fade.connect(mainVolume);
+  drop.start(start);
+  drop.stop(start + 0.09);
 }
 
 function playSplash() {

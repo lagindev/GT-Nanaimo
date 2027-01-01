@@ -151,7 +151,7 @@ function updateRoadblock(time) {
   if (roadblock === null) {
     nextRoadblockIn -= time;
     if (nextRoadblockIn > 0 || wantedLevel < ROADBLOCK_STARS) return;
-    if (player.onFoot || player.speed < 10 || splashTime > 0) return;
+    if (player.onFoot || player.isBoat || player.speed < 10 || splashTime > 0) return;
     if (!setUpRoadblock()) nextRoadblockIn = 1; // Try again soon.
     return;
   }
@@ -163,5 +163,5 @@ function updateRoadblock(time) {
   roadblock.closest = Math.min(roadblock.closest, distance);
   const gotPast = gapX * roadblock.dx + gapY * roadblock.dy > 4;
   const turnedAway = distance > roadblock.closest + 30;
-  if (gotPast || turnedAway || player.onFoot || roadblock.time <= 0) endRoadblock();
+  if (gotPast || turnedAway || player.onFoot || player.isBoat || roadblock.time <= 0) endRoadblock();
 }

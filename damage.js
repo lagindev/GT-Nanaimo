@@ -68,7 +68,7 @@ function damageOther(vehicle, speed, other) {
 }
 
 function addHits(vehicle, count, speed, other) {
-  if (vehicle.isWreck) return;
+  if (vehicle.isWreck || vehicle.isBoat) return; // Boats don't take damage.
   const isInstant = isInstantBlast(vehicle, speed);
   if (vehicle.fuse > 0) {
     if (isInstant) vehicle.fuse = 0.01; // It was already burning. Now it goes off!
@@ -185,7 +185,7 @@ function blowUp(vehicle) {
   const isInside = vehicle === player;
   const isTooClose = player.onFoot && Math.hypot(vehicle.x - player.x, vehicle.y - player.y) < deadly;
   if ((isInside || isTooClose) && !isGameOver()) {
-    cookedTime = COOKED_SCREEN_TIME; // game.js takes the player to the police station after this
+    cookedTime = COOKED_SCREEN_TIME; // game.js takes the player to the Bastion after this
     player.speed = 0;
   }
   if (vehicle === lastCar) lastCar = null; // The mini-map doesn't need to show it any more.
