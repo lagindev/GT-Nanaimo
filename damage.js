@@ -25,6 +25,7 @@ const TANKER_TIME = 2.5;      // a burning tanker takes this many times longer t
 const SHAKE = 1.2;            // how much a tanker explosion shakes the screen, in metres (0 turns it off)
 const COOKED_SCREEN_TIME = 4; // how long the "COOKED!" screen stays up
 
+let cookedMessage = "";       // why you were cooked
 let cookedTime = 0;           // counts down while the "COOKED!" screen is up
 let puffs = [];               // puffs of smoke in the air
 let explosions = [];
@@ -136,6 +137,12 @@ function repairVehicle(vehicle) {
   vehicle.fuse = 0;
 }
 
+function getCooked(message) {
+  cookedMessage = message;
+  cookedTime = COOKED_SCREEN_TIME; // game.js takes the player to the Bastion after this
+  player.speed = 0;
+}
+
 // How rough is the engine? 0 is perfect and 1 is terrible.
 function engineRoughness() {
   const hits = player.hits || 0;
@@ -185,8 +192,7 @@ function blowUp(vehicle) {
   const isInside = vehicle === player;
   const isTooClose = player.onFoot && Math.hypot(vehicle.x - player.x, vehicle.y - player.y) < deadly;
   if ((isInside || isTooClose) && !isGameOver()) {
-    cookedTime = COOKED_SCREEN_TIME; // game.js takes the player to the Bastion after this
-    player.speed = 0;
+    getCooked("Your ride is toast, and so are you!");
   }
   if (vehicle === lastCar) lastCar = null; // The mini-map doesn't need to show it any more.
 }

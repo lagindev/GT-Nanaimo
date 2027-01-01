@@ -289,7 +289,7 @@ function update(time) {
   if (splashTime > 0) {
     splashTime -= time;
     updateSound(0, false, false, false);
-    if (splashTime <= 0) putCar(safe);
+    if (splashTime <= 0) swimFromCar(); // swimming.js
     return;
   }
 
@@ -532,7 +532,7 @@ function draw() {
   drawGuide();
   drawSpeech(); // boats.js
   if (bustedTime > 0) drawBigMessage("BUSTED!", "Save it for the station, let's go!");
-  if (cookedTime > 0) drawBigMessage("COOKED!", "Your ride is toast, and so are you!");
+  if (cookedTime > 0) drawBigMessage("COOKED!", cookedMessage);
 }
 
 // A police badge: a gold star with a ball on each point, and a blue circle in the middle.
@@ -718,6 +718,7 @@ function loop(now) {
     updateBarriers(time);
     updateSidewalks();
     updateBoats(time);
+    updateSwimming(time);
     updateTraffic(time);
     updateShoved(time);
     updateParked(time);

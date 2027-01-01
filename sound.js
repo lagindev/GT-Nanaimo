@@ -671,6 +671,18 @@ function playSplash() {
   playBurst("bandpass", 2500, 300, 1.5, 1.2);
 }
 
+// Someone dropping into the water. It's much smaller than a car's splash.
+function playPlop() {
+  playBurst("bandpass", 1600, 300, 0.5, 0.45);
+}
+
+// One arm pulling through the water.
+function playStroke() {
+  if (!audio) return;
+  playSwish(900, 0.14, 0.12, 0.4, 0);
+  playDrip(0.35, 0.015);
+}
+
 // ---------- Mute, and pausing when the game is hidden ----------
 
 function toggleMute() {

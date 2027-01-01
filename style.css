@@ -17,6 +17,7 @@ canvas {
 #speed,
 #chase,
 #hint,
+#stamina,
 #menu-button {
   position: fixed;
   padding: 8px 16px;
@@ -68,6 +69,38 @@ canvas {
   font: inherit;
   font-size: 14px;
   cursor: pointer;
+}
+
+/* How much longer you can swim. */
+#stamina {
+  bottom: 148px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-weight: bold;
+}
+
+#stamina[hidden] {
+  display: none;
+}
+
+#stamina-track {
+  width: 180px;
+  height: 14px;
+  border-radius: 7px;
+  overflow: hidden;
+  background-color: rgba(255, 255, 255, 0.25);
+}
+
+#stamina-bar {
+  height: 100%;
+  background-color: #4fc3dc;
+}
+
+#stamina.tired #stamina-bar {
+  background-color: #e8483f;
 }
 
 /* The mini-map sits just above the map credit. */

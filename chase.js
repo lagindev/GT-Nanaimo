@@ -202,7 +202,7 @@ function isClearTo(responder, place, buildings) {
 // Remember where the player has been.
 function addToTrail(trail) {
   const last = trail[trail.length - 1];
-  if (player.isBoat) return; // Nobody can follow you out to sea.
+  if (player.isBoat || isSwimming()) return; // Nobody can follow you out to sea.
   if (splashTime <= 0 && Math.hypot(player.x - last.x, player.y - last.y) > 3) {
     trail.push({ x: player.x, y: player.y });
   }
@@ -809,7 +809,8 @@ function checkBusted(time) {
   }) || responders.some(function (police) {
     return isChaser(police) && !police.empty && police.stunned <= 0 && Math.hypot(player.x - police.x, player.y - police.y) < BUSTED_DISTANCE;
   });
-  const canCatch = isClose && splashTime <= 0 && Math.abs(player.speed) < BUSTED_SPEED;
+  // They won't get wet, so a swimmer is only caught by an officer close enough to grab them.
+  const canCatch = isClose && splashTime <= 0 && !isSwimming() && Math.abs(player.speed) < BUSTED_SPEED;
   caughtTime = canCatch ? caughtTime + time : 0;
 
   // On foot, an officer can also run up and grab you.

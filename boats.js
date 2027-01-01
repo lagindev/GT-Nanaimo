@@ -14,7 +14,6 @@ const LANDING_DISTANCE = 3.5; // how close a dock or the shore must be for you t
 const SPEECH_TIME = 3;        // how many seconds a speech bubble stays up
 const CANT_DRIVE = "I can't figure out how to drive it!";
 const ESCAPED = "Ha! They can't follow me out here!";
-const CANT_LAND = "I need a dock or a beach to get out!";
 
 // Sizes are in metres. "chance" is how common each kind is. You can only drive the ones with a top speed.
 const BOAT_KINDS = [
@@ -136,8 +135,9 @@ function takeBoat(boat) {
   playDoor();
 }
 
-// Find the closest place to stand: a dock, a beach or the shore. The answer is null if there isn't one.
-function findLanding(boat) {
+// Find the closest place to get out. "isAllowed" decides which places are good enough.
+// Usually that's somewhere to stand: a dock, a beach or the shore. The answer is null if there isn't one.
+function findLanding(boat, isAllowed = canStand) {
   const places = [];
   const reach = boat.length / 2 + LANDING_DISTANCE;
   for (let x = boat.x - reach; x <= boat.x + reach; x += 0.6) {
@@ -147,18 +147,16 @@ function findLanding(boat) {
     }
   }
   places.sort((a, b) => a.distance - b.distance);
-  const vehicles = allVehicles();
-  return places.find((place) => canStand(place.x, place.y, vehicles)) || null;
+  const vehicles = allVehicles().concat(boats);
+  return places.find((place) => isAllowed(place.x, place.y, vehicles)) || null;
 }
 
-// The answer is false if the boat is going too fast, or there's nowhere to stand.
+// Climb out onto land if it's close enough. Otherwise, jump in the water and swim!
+// The answer is false if the boat is going too fast.
 function leaveBoat() {
   if (Math.abs(player.speed) > EXIT_SPEED) return false;
-  const place = findLanding(player);
-  if (place === null) {
-    say(CANT_LAND);
-    return false;
-  }
+  const place = findLanding(player) || findLanding(player, canWalkOrSwim); // swimming.js
+  if (place === null) return false;
   const boat = player;
   boat.speed = 0;
   boats.push(boat);

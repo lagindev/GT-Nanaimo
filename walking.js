@@ -50,12 +50,13 @@ function walk(person, direction, speed, time, turns, vehicles, isForbidden) {
   const nearby = vehicles.filter(function (vehicle) {
     return Math.hypot(vehicle.x - person.x, vehicle.y - person.y) < 9 && !vehiclesTouch(vehicle, person);
   });
+  const isAllowed = person === player ? canWalkOrSwim : canStand; // swimming.js
   if (isInWire(person)) speed = Math.min(speed, WIRE_SPEED / 2); // barriers.js
   for (const turn of turns) {
     const angle = direction + turn * person.side;
     const x = person.x + Math.cos(angle) * speed * time;
     const y = person.y + Math.sin(angle) * speed * time;
-    if (canStand(x, y, nearby) && !(isForbidden && isForbidden(x, y))) {
+    if (isAllowed(x, y, nearby) && !(isForbidden && isForbidden(x, y))) {
       person.x = x;
       person.y = y;
       person.angle = angle;
@@ -87,7 +88,8 @@ function chooseWalk() {
 // game.js calls this instead of driving, while the player is on foot.
 function updateWalking(time) {
   const choice = chooseWalk();
-  const running = choice !== null && choice.running;
+  const swimming = isSwimming(); // swimming.js
+  const running = choice !== null && choice.running && !swimming;
 
   if (choice === null) {
     player.speed = 0;
@@ -101,16 +103,21 @@ function updateWalking(time) {
     else player.heading += Math.sign(turn) * mostTurn;
 
     const before = player.steps;
-    walk(player, player.heading, running ? RUN_SPEED : WALK_SPEED, time, [0, 0.4, -0.4, 0.8, -0.8, 1.2, -1.2], allVehicles());
-    // Play a sound each time a foot lands. Running takes longer steps.
+    const speed = swimming ? SWIM_SPEED : running ? RUN_SPEED : WALK_SPEED;
+    const obstacles = swimming ? allVehicles().concat(boats) : allVehicles();
+    walk(player, player.heading, speed, time, [0, 0.4, -0.4, 0.8, -0.8, 1.2, -1.2], obstacles);
+    // Play a sound each time a foot lands, or an arm pulls through the water. Running takes longer steps.
     const stepLength = running ? 2 : 1.3;
-    if (Math.floor(player.steps / stepLength) > Math.floor(before / stepLength)) playFootstep(running);
+    if (Math.floor(player.steps / stepLength) > Math.floor(before / stepLength)) {
+      if (swimming) playStroke();
+      else playFootstep(running);
+    }
   }
 
   updateSound(0, false, false, false);
   const road = findRoad(player.x, player.y);
-  streetBox.textContent = road && road.name ? road.name : "Nanaimo";
-  speedBox.textContent = running && player.speed > 0 ? "Running" : "On foot";
+  streetBox.textContent = road && road.name ? road.name : swimming ? "In the water" : "Nanaimo";
+  speedBox.textContent = swimming ? "Swimming" : running && player.speed > 0 ? "Running" : "On foot";
 }
 
 // ---------- Getting in and out ----------
@@ -244,6 +251,8 @@ function startOver(place) {
   redCar.hits = place.hits || 0; // A saved game remembers the damage.
   for (let i = 0; i < redCar.hits; i++) addDent(redCar, 20);
   cookedTime = 0;
+  splashTime = 0;
+  stamina = SWIM_TIME; // swimming.js
   puffs = [];
   explosions = [];
   putCar(place);
@@ -271,6 +280,8 @@ function showHint() {
     hint = ride.isBoat ? "Press E to take the " + ride.kind.name : isSwat(ride) ? "Press E to take the SWAT truck (5 stars!)" : isPoliceCar(ride) ? "Press E to take the police car (5 stars!)" : "Press E to get in";
   } else if (player.isBoat && canClimbOut && caughtTime <= 0) {
     hint = "Press E to climb out";
+  } else if (player.isBoat && Math.abs(player.speed) < 1 && caughtTime <= 0) {
+    hint = "Press E to jump in (you can only swim about " + Math.round((stamina * SWIM_SPEED) / 10) * 10 + " metres!)";
   } else if (caughtTime > 0) {
     // The player has stopped too close to the police.
     hint = player.onFoot ? "You're about to be busted! Run!" : "You're about to be busted! Drive away, or press E and run!";
@@ -359,5 +370,6 @@ function drawPeople() {
   patients.forEach(drawPatient);
   for (const person of people.concat(crewOnFoot())) drawPerson(person, person.shirt, person.hair);
   for (const officer of officers) drawPerson(officer, officer.isSwat ? "#14181b" : "#1f3f7a", officer.isSwat ? "#3b444b" : "#101a2b");
-  if (player.onFoot) drawPerson(player, SHIRT_COLOR, "#5a3a22");
+  if (isSwimming()) drawSwimmer(); // swimming.js
+  else if (player.onFoot) drawPerson(player, SHIRT_COLOR, "#5a3a22");
 }
