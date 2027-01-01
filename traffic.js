@@ -571,8 +571,13 @@ function drawTraffic() {
 
 // Draw a car or truck. If it has a type, it's a first responder.
 function drawVehicle(vehicle) {
+  if (vehicle.isWreck) {
+    drawWreck(vehicle);
+    return;
+  }
   if (vehicle.type) {
     drawResponder(vehicle);
+    drawDamage(vehicle); // damage.js
     return;
   }
   const l = vehicle.length;
@@ -601,4 +606,5 @@ function drawVehicle(vehicle) {
   pen.fillRect(-l / 2, -w / 2 + 0.1, 0.3, 0.5);
   pen.fillRect(-l / 2, w / 2 - 0.6, 0.3, 0.5);
   pen.restore();
+  drawDamage(vehicle);
 }

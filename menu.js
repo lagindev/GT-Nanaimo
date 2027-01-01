@@ -67,8 +67,8 @@ function showAboutPage() {
 function saveGame() {
   // If the car is in the water, save the last safe place instead.
   // On foot, save where you left your vehicle.
-  const place = splashTime > 0 ? safe : player.onFoot ? lastCar : player;
-  const save = { x: place.x, y: place.y, angle: place.angle };
+  const place = splashTime > 0 ? safe : player.onFoot ? lastCar || safe : player;
+  const save = { x: place.x, y: place.y, angle: place.angle, hits: Math.min(place.hits || 0, FIRE_HITS) };
 
   // localStorage only keeps text, so JSON.stringify turns our save into text.
   try {
@@ -87,6 +87,7 @@ function readSave() {
   try {
     const save = JSON.parse(localStorage.getItem(SAVE_NAME));
     if (save && Number.isFinite(save.x) && Number.isFinite(save.y) && Number.isFinite(save.angle)) {
+      if (!(save.hits >= 0 && save.hits <= FIRE_HITS)) save.hits = 0; // Older saves don't have this.
       return save;
     }
   } catch (error) {

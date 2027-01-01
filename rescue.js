@@ -140,7 +140,7 @@ function updateCrew(crew, time) {
 
 // game.js calls this about 60 times a second.
 function updateRescue(time) {
-  if (bustedTime > 0) return;
+  if (isGameOver()) return;
   for (const patient of patients) {
     patient.time += time;
     const beingHelped = rescue !== null && rescue.patient === patient && rescue.helpTime > 0;

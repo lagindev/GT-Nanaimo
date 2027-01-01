@@ -144,6 +144,7 @@ function findRide() {
   let best = null;
   let nearest = ENTER_DISTANCE;
   for (const vehicle of allVehicles()) {
+    if (vehicle.isWreck || vehicle.fuse > 0) continue; // Nobody wants to get into that!
     const distance = distanceToVehicle(vehicle, player.x, player.y);
     if (distance < nearest && Math.abs(vehicle.speed) < ENTER_SPEED) {
       best = vehicle;
@@ -159,7 +160,7 @@ function isPoliceCar(vehicle) {
 
 // game.js calls this when the player presses E.
 function getInOrOut() {
-  if (splashTime > 0 || bustedTime > 0) return;
+  if (splashTime > 0 || isGameOver()) return;
   if (player.onFoot) {
     const ride = findRide();
     if (ride) getIn(ride);
@@ -204,6 +205,8 @@ function getIn(vehicle) {
       color: vehicle.color,
       isTruck: vehicle.isTruck,
       type: vehicle.type,
+      hits: vehicle.hits || 0, // It keeps any damage it already had.
+      dents: vehicle.dents || [],
     };
   }
   if (!hasCrashed(player) && findRoad(player.x, player.y)) {
@@ -223,6 +226,13 @@ function startOver(place) {
   parked = [];
   lastCar = null;
   player = redCar;
+  redCar.isWreck = false;
+  repairVehicle(redCar);
+  redCar.hits = place.hits || 0; // A saved game remembers the damage.
+  for (let i = 0; i < redCar.hits; i++) addDent(redCar, 20);
+  cookedTime = 0;
+  puffs = [];
+  explosions = [];
   putCar(place);
 }
 
@@ -231,6 +241,7 @@ function updateParked(time) {
   headStart = Math.max(0, headStart - time);
   nextHeadStartIn = Math.max(0, nextHeadStartIn - time);
   parked = parked.filter(function (vehicle) {
+    if (vehicle.isWreck) return distanceOffScreen(vehicle.x, vehicle.y) < 20;
     return vehicle === redCar || vehicle === lastCar || distanceOffScreen(vehicle.x, vehicle.y) < 150;
   });
   showHint();
@@ -238,14 +249,17 @@ function updateParked(time) {
 
 function showHint() {
   const ride = player.onFoot ? findRide() : null;
-  let hint = "";
-  if (ride) {
+  let hint = damageHint(); // repairs.js
+  const isUrgent = player.fuse > 0 || isInDanger();
+  if (isUrgent) {
+    // Nothing matters more than getting away!
+  } else if (ride) {
     hint = isPoliceCar(ride) ? "Press E to take the police car (5 stars!)" : "Press E to get in";
   } else if (caughtTime > 0) {
     // The player has stopped too close to the police.
     hint = player.onFoot ? "You're about to be busted! Run!" : "You're about to be busted! Drive away, or press E and run!";
   }
-  hintBox.hidden = hint === "" || bustedTime > 0;
+  hintBox.hidden = hint === "" || isGameOver();
   hintBox.textContent = hint;
 }
 

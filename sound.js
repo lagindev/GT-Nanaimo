@@ -24,6 +24,9 @@ let screechVolume;
 let roadVolume;
 let sirenWave;
 let sirenVolume;
+let rattleLoop;
+let rattleVolume;
+let misfireEnd = 0;           // when the engine's current hiccup is over
 let engineRunning = false;
 let lastBusyTime = 0;         // the last time the car was moving or the gas was pressed
 let engineStartTime = 0;      // when the engine takes over from the starter
@@ -60,6 +63,16 @@ function startSound() {
   engineLoop.loop = true;
   engineLoop.connect(engineFilter);
   engineLoop.start();
+
+  // Loose metal rattling around, for a damaged engine. It's silent until then.
+  rattleVolume = audio.createGain();
+  rattleVolume.gain.value = 0;
+  rattleVolume.connect(mainVolume);
+  rattleLoop = audio.createBufferSource();
+  rattleLoop.buffer = makeRattleRecording();
+  rattleLoop.loop = true;
+  rattleLoop.connect(rattleVolume);
+  rattleLoop.start();
 
   // A low rumble from the road that gets louder as you go faster.
   roadVolume = audio.createGain();
@@ -142,6 +155,24 @@ function makeEngineRecording() {
   return recording;
 }
 
+// Lots of little metal ticks at uneven times.
+function makeRattleRecording() {
+  const rate = audio.sampleRate;
+  const length = rate * 2;
+  const recording = audio.createBuffer(1, length, rate);
+  const samples = recording.getChannelData(0);
+  for (let tick = 0; tick < 44; tick++) {
+    const start = Math.floor(((tick + Math.random() * 0.8) / 44) * length);
+    const pitch = 900 + Math.random() * 900;
+    const loudness = 0.3 + Math.random() * 0.6;
+    for (let i = 0; i < rate * 0.03; i++) {
+      const t = i / rate;
+      samples[(start + i) % length] += Math.sin(2 * Math.PI * pitch * t) * Math.exp(-t * 160) * loudness;
+    }
+  }
+  return recording;
+}
+
 // ---------- Sounds that change while you drive ----------
 
 // Change a setting smoothly, because sudden jumps make a clicking sound.
@@ -150,7 +181,8 @@ function glide(setting, value) {
 }
 
 // game.js calls this about 60 times a second.
-function updateSound(speed, gasPressed, skidding, engineOn) {
+// "roughness" is how damaged the engine is: 0 is perfect and 1 is terrible.
+function updateSound(speed, gasPressed, skidding, engineOn, roughness = 0) {
   if (!audio) return;
   const now = audio.currentTime;
 
@@ -178,11 +210,27 @@ function updateSound(speed, gasPressed, skidding, engineOn) {
   // Rev up for a moment when the engine first catches.
   if (now < engineStartTime + 0.3) pitch = pitch * 1.6;
 
+  // A damaged engine wobbles, and skips a beat now and then. A bad one bangs, too.
+  let strength = 1;
+  if (roughness > 0) {
+    pitch = pitch * (1 + roughness * 0.07 * (Math.sin(now * 11) + Math.sin(now * 17.3)));
+    if (engineHeard && now > misfireEnd + 0.12 && Math.random() < roughness * 0.07) {
+      misfireEnd = now + 0.06 + Math.random() * 0.1;
+      if (roughness > 0.6 && gasPressed && Math.random() < 0.12) playBurst("lowpass", 700, 60, 0.9, 0.16);
+    }
+    if (now < misfireEnd) {
+      strength = 0.25;
+      pitch = pitch * 0.8;
+    }
+  }
+  glide(rattleVolume.gain, engineHeard ? roughness * 0.22 : 0);
+  glide(rattleLoop.playbackRate, 0.8 + effort * 0.5);
+
   // Playing the recording faster makes the engine sound higher.
   glide(engineLoop.playbackRate, pitch / POPS_PER_SECOND);
   // The engine sounds more open when the gas is pressed, and softer when it isn't.
-  glide(engineFilter.frequency, (gasPressed ? 650 : 350) + effort * 250);
-  glide(engineVolume.gain, !engineHeard ? 0 : gasPressed ? 0.75 : 0.45);
+  glide(engineFilter.frequency, (gasPressed ? 650 : 350) + effort * 250 + roughness * 300);
+  glide(engineVolume.gain, !engineHeard ? 0 : (gasPressed ? 0.75 : 0.45) * strength);
   glide(roadVolume.gain, Math.min(Math.abs(speed) / TOP_SPEED, 1) * 0.35);
   glide(screechVolume.gain, skidding ? 0.7 : 0);
 }
@@ -206,14 +254,15 @@ function updateSiren(name, loudness, pitchChange) {
 
 // ---------- Sounds that play once ----------
 
-// Play a short burst of noise that fades away.
-function playBurst(filterType, startPitch, endPitch, volume, seconds) {
+// Play a short burst of noise that fades away. "wait" is how many seconds until it starts.
+function playBurst(filterType, startPitch, endPitch, volume, seconds, wait = 0) {
   if (!audio) return;
-  const now = audio.currentTime;
+  const now = audio.currentTime + wait;
   const burst = audio.createBufferSource();
   const filter = audio.createBiquadFilter();
   const fade = audio.createGain();
   burst.buffer = noise;
+  burst.loop = true; // so it can last longer than the recording
   filter.type = filterType;
   filter.frequency.setValueAtTime(startPitch, now);
   filter.frequency.exponentialRampToValueAtTime(endPitch, now + seconds);
@@ -274,6 +323,79 @@ function playCrash(speed) {
   if (speed < 2) return;
   const loudness = Math.min(speed / 20, 1);
   playBurst("lowpass", 1200, 80, 0.3 + loudness * 1.2, 0.3 + loudness * 0.4);
+}
+
+// A sharp crack, a huge deep thump, echoes that roll away like thunder, then bits of metal landing.
+function playExplosion(loudness) {
+  if (!audio) return;
+  playBurst("lowpass", 4500, 300, 0.9 * loudness, 0.4);
+  playBurst("lowpass", 700, 90, 1.5 * loudness, 2);
+  // Each echo is later, lower and quieter than the one before.
+  for (const [wait, pitch, volume] of [[0.35, 420, 1.5], [0.9, 340, 1.3], [1.6, 280, 1.1], [2.4, 230, 0.9], [3.3, 190, 0.7]]) {
+    playBurst("lowpass", pitch, 70, volume * loudness, 2.2, wait);
+  }
+
+  // The thump is one very low note that slides even lower.
+  const now = audio.currentTime;
+  const thump = audio.createOscillator();
+  const fade = audio.createGain();
+  thump.frequency.setValueAtTime(120, now);
+  thump.frequency.exponentialRampToValueAtTime(38, now + 0.9);
+  fade.gain.setValueAtTime(0.8 * loudness, now);
+  fade.gain.exponentialRampToValueAtTime(0.001, now + 2);
+  thump.connect(fade);
+  fade.connect(mainVolume);
+  thump.start(now);
+  thump.stop(now + 2);
+
+  for (let i = 0; i < 9; i++) {
+    playNote("triangle", 500 + Math.random() * 1500, 0.7 + Math.random() * 1.8, 0.12, 0.12 * loudness);
+  }
+}
+
+// Breaking glass: a quick smash, then lots of tiny pieces tinkling on the road.
+function playGlass(loudness) {
+  if (!audio || loudness <= 0) return;
+  playBurst("highpass", 2500, 5000, 0.7 * loudness, 0.18);
+  for (let i = 0; i < 16; i++) {
+    const wait = 0.02 + Math.random() ** 2 * 0.7; // most pieces land early
+    playNote("sine", 2600 + Math.random() * 4200, wait, 0.05 + Math.random() * 0.1, 0.16 * loudness);
+  }
+}
+
+// The repair shop: an air wrench ("brrrp!") on even numbers, and two hammer clanks on odd ones.
+function playFixing(number) {
+  if (!audio) return;
+  if (number % 2 === 0) {
+    for (let i = 0; i < 9; i++) playNote("sawtooth", 190 + i * 9, i * 0.035, 0.04, 0.6);
+  } else {
+    for (const wait of [0, 0.22]) {
+      playNote("triangle", 1250, wait, 0.12, 0.3);
+      playNote("triangle", 2130, wait, 0.08, 0.18);
+    }
+  }
+}
+
+// A cheerful "ding-ding!" when the repair is finished.
+function playAllDone() {
+  playNote("sine", 880, 0, 0.35, 0.3);
+  playNote("sine", 1320, 0.16, 0.6, 0.3);
+}
+
+// Play one note that fades away. "wait" is how many seconds until it starts.
+function playNote(shape, pitch, wait, seconds, volume) {
+  if (!audio) return;
+  const start = audio.currentTime + wait;
+  const note = audio.createOscillator();
+  const fade = audio.createGain();
+  note.type = shape;
+  note.frequency.value = pitch;
+  fade.gain.setValueAtTime(volume, start);
+  fade.gain.exponentialRampToValueAtTime(0.001, start + seconds);
+  note.connect(fade);
+  fade.connect(mainVolume);
+  note.start(start);
+  note.stop(start + seconds);
 }
 
 // A horn is two notes played together. Trucks have a deeper horn than cars.

@@ -299,6 +299,15 @@ function update(time) {
     return;
   }
 
+  // The same goes for the "COOKED!" screen, after an explosion (see damage.js).
+  if (cookedTime > 0) {
+    cookedTime -= time;
+    updateSound(0, false, false, false);
+    speedBox.textContent = "0 km/h";
+    if (cookedTime <= 0) startOver(START);
+    return;
+  }
+
   // Update the nearby list after every 100 metres of driving.
   if (Math.hypot(player.x - listX, player.y - listY) > 100) {
     updateNear();
@@ -311,7 +320,7 @@ function update(time) {
 
   const road = findRoad(player.x, player.y);
   const smooth = road || isInsideAny(near.parking, player.x, player.y) || isOnPier(player.x, player.y);
-  const topSpeed = smooth ? TOP_SPEED : OFF_ROAD_SPEED;
+  const topSpeed = smooth ? TOP_SPEED * damagedSpeed(player) : OFF_ROAD_SPEED;
 
   const up = keys.ArrowUp || keys.KeyW;
   const down = keys.ArrowDown || keys.KeyS;
@@ -354,6 +363,8 @@ function update(time) {
 
   if (countCrashes(player) > crashesBefore || hitVehicle) {
     playCrash(Math.abs(player.speed));
+    damagePlayer(player.speed, hitVehicle);
+    if (hitVehicle) damageOther(hitVehicle, player.speed, player);
     // Go back to where we were and bounce a little.
     player.x = before.x;
     player.y = before.y;
@@ -373,10 +384,11 @@ function update(time) {
   const braking = (keys.Space && Math.abs(player.speed) > 5) || (down && player.speed > 5);
   player.braking = keys.Space || (down && player.speed > 0);
   const turningFast = (left || right) && player.speed > 18;
-  updateSound(player.speed, up || down, smooth && (braking || turningFast), true);
+  updateSound(player.speed, up || down, smooth && (braking || turningFast), true, engineRoughness());
 
   streetBox.textContent = road && road.name ? road.name : "Nanaimo";
   speedBox.textContent = Math.round(Math.abs(player.speed) * 3.6) + " km/h";
+  if (player.hits > 0) speedBox.textContent += " · Damage " + player.hits + "/" + MOST_HITS;
 }
 
 // ---------- Drawing ----------
@@ -453,11 +465,13 @@ function draw() {
   pen.setLineDash([]);
 
   drawStopLines();
+  drawRepairSpots();
   drawTraffic();
   parked.forEach(drawVehicle);
-  responders.forEach(drawResponder);
+  responders.forEach(drawVehicle);
   if (!player.onFoot && splashTime <= 0) drawVehicle(player);
   drawPeople();
+  drawSmoke();
 
   fill(near.buildings, "#b9826a");
   stroke(near.buildings, "#7d5443", 0.5);
@@ -491,7 +505,9 @@ function draw() {
     pen.font = "bold 64px system-ui, sans-serif";
     pen.fillText("SPLASH!", 0, -40);
   }
-  if (bustedTime > 0) drawBusted();
+  drawGuide();
+  if (bustedTime > 0) drawBigMessage("BUSTED!", "Save it for the station, let's go!");
+  if (cookedTime > 0) drawBigMessage("COOKED!", "Your ride is toast, and so are you!");
 }
 
 // A police badge: a gold star with a ball on each point, and a blue circle in the middle.
@@ -528,17 +544,18 @@ function drawBadge(x, y, size) {
   pen.restore();
 }
 
-function drawBusted() {
+// A dark screen with big words, for when things go wrong.
+function drawBigMessage(title, message) {
   pen.setTransform(1, 0, 0, 1, 0, 0);
   pen.fillStyle = "rgba(10, 16, 20, 0.7)";
   pen.fillRect(0, 0, canvas.width, canvas.height);
   pen.textAlign = "center";
   pen.fillStyle = "#ff4b3e";
   pen.font = "bold 96px system-ui, sans-serif";
-  pen.fillText("BUSTED!", canvas.width / 2, canvas.height / 2 - 20);
+  pen.fillText(title, canvas.width / 2, canvas.height / 2 - 20);
   pen.fillStyle = "white";
   pen.font = "24px system-ui, sans-serif";
-  pen.fillText("Save it for the station, let's go!", canvas.width / 2, canvas.height / 2 + 32);
+  pen.fillText(message, canvas.width / 2, canvas.height / 2 + 32);
 }
 
 // ---------- The mini-map ----------
@@ -599,6 +616,8 @@ function drawMiniMap() {
   miniPen.fillRect(0, 0, MINI_SIZE, MINI_SIZE);
   miniPen.drawImage(city, x, y, size, size, 0, 0, MINI_SIZE, MINI_SIZE);
 
+  drawGuideOnMiniMap();
+
   // Mark the vehicle you left behind. If it's too far away, the mark waits at the edge.
   if (player.onFoot && lastCar && parked.includes(lastCar)) {
     const scale = MINI_SIZE / MINI_RANGE;
@@ -632,6 +651,8 @@ function drawMiniMap() {
   miniPen.restore();
 }
 
+setUpShops(); // repairs.js
+
 // ---------- The game loop ----------
 
 // The browser calls this about 60 times a second: move a little, then draw.
@@ -649,6 +670,8 @@ function loop(now) {
     updateParked(time);
     updatePeople(time);
     updateRescue(time);
+    updateDamage(time);
+    updateRepairs(time);
   }
   draw();
   drawMiniMap();

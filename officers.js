@@ -123,7 +123,7 @@ function run(officer, target, time) {
 
 // chase.js calls this about 60 times a second.
 function updateOfficers(time) {
-  if (bustedTime > 0) return;
+  if (isGameOver()) return;
   for (const cruiser of responders) {
     if (wantsOut(cruiser) && Math.abs(cruiser.speed) < 1 && cruiser.stunned <= 0) letOfficerOut(cruiser);
   }
@@ -157,6 +157,10 @@ function updateOfficers(time) {
   }
   const lost = responders.filter((cruiser) => cruiser.lostTime > LOST_TIME);
   responders = responders.filter((cruiser) => !lost.includes(cruiser));
+  // It's really the same car catching up, so the next one keeps its damage.
+  for (const cruiser of lost) {
+    if (cruiser.hits > 0) damagedPolice.push({ hits: cruiser.hits, dents: cruiser.dents });
+  }
   // Don't call more than your stars allow.
   const missing = carsForStars(wantedLevel) - responders.filter(isChaser).length;
   if (lost.length > 0) backupsToSend = Math.max(0, Math.min(backupsToSend + lost.length, missing));

@@ -30,6 +30,7 @@ const chaseBox = document.getElementById("chase");
 let wantedLevel = 0;    // how many stars you have
 let chaseTime = 0;      // seconds left in the chase
 let backupsToSend = 0;  // police cars that haven't arrived yet
+let damagedPolice = []; // the damage on police cars that lost you, for when they catch up again
 let nextBackupIn = 0;
 let nextStarIn = 0;     // so one long scrape doesn't earn lots of stars
 let calmTime = 0;       // after a chase, the police leave you alone for a few seconds
@@ -137,6 +138,7 @@ function stopChase() {
   wantedLevel = 0;
   chaseTime = 0;
   backupsToSend = 0;
+  damagedPolice = [];
   roadblock = null;
   nextRoadblockIn = ROADBLOCK_EVERY / 2;
   calmTime = 0;
@@ -410,6 +412,8 @@ function crashIntoTraffic(responder, vehicle) {
   vehicle.stunned = CRASH_TIME;
   responder.stunned = CRASH_TIME;
   responder.carelessTime = 0;
+  damageOther(responder, speed, vehicle); // damage.js
+  damageOther(vehicle, speed, responder);
 }
 
 // ---------- Driving the police car ----------
@@ -446,7 +450,7 @@ function placeInLine(responder) {
 }
 
 function driveChase(responder, time) {
-  if (bustedTime > 0) {
+  if (isGameOver()) {
     responder.speed = 0;
     return;
   }
@@ -511,7 +515,7 @@ function driveChase(responder, time) {
 
   // Go fast, but slow down for sharp turns, grass, and things in the way.
   let turn = turnBetween(responder.angle, direction);
-  let speed = isChaser(responder) ? CHASE_SPEED : 15;
+  let speed = isChaser(responder) ? CHASE_SPEED * damagedSpeed(responder) : 15;
   if (responder.scene) {
     // Hurry, but stop before reaching the patient.
     const left = Math.hypot(responder.scene.x - responder.x, responder.scene.y - responder.y) - responder.scene.gap;
@@ -680,6 +684,7 @@ function sendBackup() {
   const police = newResponder(RESPONDER_TYPES[0], trail[0].x, trail[0].y, angle);
   police.speed = 20;
   joinChase(police, trail);
+  Object.assign(police, damagedPolice.shift()); // This does nothing if the list is empty.
   responders.push(police);
   return true;
 }
@@ -692,7 +697,7 @@ function updateChase(time) {
   nextStarIn = Math.max(0, nextStarIn - time);
   sinceLastRam += time;
   if (!isChasing() && sinceLastRam > RAM_MEMORY) carsRammed = 0;
-  if (isChasing() && bustedTime <= 0) {
+  if (isChasing() && !isGameOver()) {
     chaseTime -= time;
     nextBackupIn -= time;
     if (backupsToSend > 0 && nextBackupIn <= 0 && splashTime <= 0) {
@@ -744,7 +749,7 @@ function getBusted() {
 
 function showChase() {
   // The box appears during a chase, and as a warning once you've rammed a car.
-  chaseBox.hidden = bustedTime > 0 || (!isChasing() && carsRammed === 0);
+  chaseBox.hidden = isGameOver() || (!isChasing() && carsRammed === 0);
   if (chaseBox.hidden) return;
   let text = "★".repeat(wantedLevel) + "☆".repeat(MAX_WANTED - wantedLevel);
   if (isChasing()) text += " Police chase! " + Math.ceil(chaseTime);

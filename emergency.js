@@ -369,7 +369,7 @@ function playLoudestSiren() {
       loudness = theirs;
     }
   }
-  if (loudest === null || bustedTime > 0) {
+  if (loudest === null || isGameOver()) {
     updateSiren(null, 0, 1);
     return;
   }
