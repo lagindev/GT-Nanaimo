@@ -13,6 +13,7 @@ const ZOOM_SLOW = 12;         // how many pixels wide one metre is when you driv
 const ZOOM_WALK = 18;         // the same, but when you're on foot
 const ZOOM_FAST = 8;          // the zoom at top speed
 const ZOOM_SPEED = 27.78;     // the view starts to widen above this speed (27.78 is 100 km/h)
+const ZOOM_BOAT_SPEED = 11.11; // the same, but for speedboats (11.11 is 40 km/h)
 const ZOOM_GLIDE = 1.5;       // how quickly the view changes (bigger is quicker)
 const CAR_COLOR = "#e0312f";
 const MINI_SIZE = 220;        // how many pixels wide the mini-map is
@@ -247,6 +248,7 @@ function hasCrashed(vehicle) {
 // We check six points around the vehicle. How many are touching something?
 function countCrashes(vehicle) {
   let count = concrete.filter((block) => vehiclesTouch(block, vehicle)).length; // barriers.js
+  if (hitsStation(vehicle)) count = count + 1; // metro.js
   // Skip the buildings that are too far away to touch.
   const reach = vehicle.length;
   const buildings = near.buildings.filter(function (b) {
@@ -275,8 +277,12 @@ function moveToward(value, target, amount) {
 
 // Close in at slow speeds, and further out as you go faster.
 function updateZoom(time) {
+  // Speedboats are slower than cars, so their view starts to widen sooner.
+  const isSpeedboat = isInSpeedboat(); // fuel.js
+  const start = isSpeedboat ? ZOOM_BOAT_SPEED : ZOOM_SPEED;
+  const top = isSpeedboat ? SPEEDBOAT_SPEED : TOP_SPEED;
   // 0 means slow, 1 means top speed, and 0.5 is halfway between.
-  const howFast = Math.max(0, Math.min(1, (Math.abs(player.speed) - ZOOM_SPEED) / (TOP_SPEED - ZOOM_SPEED)));
+  const howFast = Math.max(0, Math.min(1, (Math.abs(player.speed) - start) / (top - start)));
   const target = player.onFoot ? ZOOM_WALK : ZOOM_SLOW + (ZOOM_FAST - ZOOM_SLOW) * howFast;
   // Glide toward the target, so the view doesn't jump when you crash.
   zoom += (target - zoom) * (1 - Math.exp(-ZOOM_GLIDE * time));

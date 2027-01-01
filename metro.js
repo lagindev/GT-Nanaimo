@@ -53,6 +53,23 @@ function stopHere(vehicle) {
   return stop;
 }
 
+// Is this vehicle touching a station? Vehicles bump off the edge of the plaza, but people can walk in.
+function hitsStation(vehicle) {
+  if (vehicle.length < 1) return false; // It's a person.
+  return METRO_STOPS.some(function (stop) {
+    if (Math.hypot(stop.x - vehicle.x, stop.y - vehicle.y) > vehicle.length / 2 + 8) return false;
+    // The plaza reaches a little farther behind the stairs than in front.
+    const plaza = {
+      x: stop.x - Math.cos(stop.angle) * 0.3,
+      y: stop.y - Math.sin(stop.angle) * 0.3,
+      angle: stop.angle,
+      length: 8.2,
+      width: 6.2,
+    };
+    return vehiclesTouch(vehicle, plaza);
+  });
+}
+
 // ---------- Going in ----------
 
 // walking.js calls this when the player presses E at a station.
