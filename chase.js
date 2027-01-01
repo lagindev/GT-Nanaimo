@@ -10,7 +10,8 @@ const CHASE_GAP = 8;          // how close it gets, in metres (from the middle o
 const CARS_AT_EACH_STAR = [1, 3, 5, 6, 8]; // police cars after you at 1 star, 2 stars, 3 stars...
 const MAX_WANTED = CARS_AT_EACH_STAR.length; // the most stars you can get (one for each number above)
 const STAR_SPEED = 5;         // how fast you must hit a police car to earn another star (5 is 18 km/h)
-const CARS_PER_STAR = 3;      // how many cars you can ram before you earn a star
+const CARS_FOR_FIRST_STAR = 5; // how many cars you can ram before the police come after you
+const CARS_PER_STAR = 3;      // how many more you can ram before you earn each star after that
 const RAM_SPEED = 3;          // bumps slower than this don't count (3 is about 11 km/h)
 const RAM_MEMORY = 60;        // seconds of careful driving before your rammed cars are forgotten
 const BACKUP_DELAY = 2;       // seconds before another police car sets out
@@ -76,6 +77,11 @@ function bumpResponder(responder) {
   }
 }
 
+// How many cars do you have to ram for the next star?
+function carsForNextStar() {
+  return wantedLevel === 0 ? CARS_FOR_FIRST_STAR : CARS_PER_STAR;
+}
+
 // game.js calls this when the player drives into a car or truck.
 function ramVehicle(vehicle) {
   // Pushing against the same car only counts once, until you've left it alone for 3 seconds.
@@ -86,7 +92,7 @@ function ramVehicle(vehicle) {
   carsRammed = carsRammed + 1;
   sinceLastRam = 0;
   if (isChasing()) chaseTime = CHASE_TIME; // The countdown only runs out if you stop ramming cars.
-  if (carsRammed >= CARS_PER_STAR) {
+  if (carsRammed >= carsForNextStar()) {
     carsRammed = 0;
     if (wantedLevel < MAX_WANTED) addStar();
   }
@@ -833,6 +839,6 @@ function showChase() {
   if (chaseBox.hidden) return;
   let text = "★".repeat(wantedLevel) + "☆".repeat(MAX_WANTED - wantedLevel);
   if (isChasing()) text += " Police chase! " + Math.ceil(chaseTime);
-  if (carsRammed > 0) text += " · Cars hit: " + carsRammed + " of " + CARS_PER_STAR;
+  if (carsRammed > 0) text += " · Cars hit: " + carsRammed + " of " + carsForNextStar();
   chaseBox.textContent = text;
 }
