@@ -611,6 +611,29 @@ function drawCity() {
 }
 drawCity();
 
+// Write N, E, S and W at the edges. The map never turns, so north is always at the top.
+function drawCompass() {
+  const middle = MINI_SIZE / 2;
+  const edge = 14; // how far in from the edge the letters sit
+  const letters = [
+    ["N", middle, edge],
+    ["E", MINI_SIZE - edge, middle],
+    ["S", middle, MINI_SIZE - edge],
+    ["W", edge, middle],
+  ];
+  miniPen.font = "bold 16px sans-serif";
+  miniPen.textAlign = "center";
+  miniPen.textBaseline = "middle";
+  miniPen.lineJoin = "round";
+  miniPen.lineWidth = 4;
+  miniPen.strokeStyle = "#1f2d28"; // a dark outline, so the letters show up on any colour
+  for (const [letter, x, y] of letters) {
+    miniPen.fillStyle = letter === "N" ? "#ffd23c" : "white";
+    miniPen.strokeText(letter, x, y);
+    miniPen.fillText(letter, x, y);
+  }
+}
+
 function drawMiniMap() {
   // Copy the part of the city around the car.
   const size = MINI_RANGE * CITY_SCALE;
@@ -620,6 +643,7 @@ function drawMiniMap() {
   miniPen.fillRect(0, 0, MINI_SIZE, MINI_SIZE);
   miniPen.drawImage(city, x, y, size, size, 0, 0, MINI_SIZE, MINI_SIZE);
 
+  drawCompass();
   drawGuideOnMiniMap();
 
   // Mark the vehicle you left behind. If it's too far away, the mark waits at the edge.
