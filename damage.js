@@ -63,7 +63,8 @@ function damageOther(vehicle, speed, other) {
   vehicle.hitWait = HIT_WAIT;
   if (isInstantBlast(vehicle, speed)) isNewHit = true;
   if (!isNewHit || Math.abs(speed) < HIT_SPEED) return;
-  addHits(vehicle, Math.abs(speed) > FAST_CRASH ? OTHER_HITS * 2 : OTHER_HITS, speed, other);
+  const hits = Math.abs(speed) > FAST_CRASH ? OTHER_HITS * 2 : OTHER_HITS;
+  addHits(vehicle, isSwat(vehicle) ? Math.ceil(hits / SWAT_ARMOR) : hits, speed, other);
 }
 
 function addHits(vehicle, count, speed, other) {
@@ -92,7 +93,7 @@ function loudnessAt(place) {
 
 // It's about to blow! Whoever is driving jumps out and leaves the vehicle behind.
 function abandon(vehicle) {
-  const wasChasing = responders.includes(vehicle) && isChaser(vehicle);
+  const wasChasing = responders.includes(vehicle) && isPoliceChaser(vehicle);
   traffic = traffic.filter((other) => other !== vehicle);
   responders = responders.filter((other) => other !== vehicle);
   if (isPoliceCar(vehicle)) loseCruiser(vehicle);
@@ -103,7 +104,7 @@ function abandon(vehicle) {
 
   // Another police car takes its place.
   if (isChasing() && wasChasing) {
-    const missing = carsForStars(wantedLevel) - responders.filter(isChaser).length;
+    const missing = carsForStars(wantedLevel) - responders.filter(isPoliceChaser).length;
     backupsToSend = Math.max(0, Math.min(backupsToSend + 1, missing));
   }
 }

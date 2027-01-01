@@ -21,6 +21,7 @@ const CARELESS_TIME = 2.5;    // how many seconds that lasts
 const CHASE_WOBBLE = 0.15;    // how much police cars weave from side to side (0 is not at all)
 const CRASH_TIME = 2;         // seconds a police car is stopped after it crashes
 const NUDGE_AFTER = 1.5;      // seconds a police car waits behind another one before pushing it aside
+const SQUEEZE_TIME = 4;       // after a chase, seconds that police cars in a jam may squeeze past each other
 const NUDGE_SPEED = 4;        // how hard it pushes, in metres per second
 const BUSTED_DISTANCE = 10;   // the police can catch you from this close, in metres
 const BUSTED_SPEED = 3;       // if you're slower than this (3 is about 11 km/h), they can catch you
@@ -49,6 +50,11 @@ function isChasing() {
 // Is this police car after the player? The answer is false if it's on its way home.
 function isChaser(responder) {
   return responder.trail !== null && !responder.leaving && !responder.scene;
+}
+
+// The same, but without the SWAT trucks. They're extra, so they don't count as cars for your stars.
+function isPoliceChaser(responder) {
+  return isChaser(responder) && !isSwat(responder);
 }
 
 // ---------- Bumping into a first responder ----------
@@ -116,8 +122,8 @@ function wantedToMax() {
   chaseTime = CHASE_TIME;
   calmTime = 0;
   nextStarIn = 3;
-  nextBackupIn = BACKUP_DELAY;
-  backupsToSend = carsForStars(MAX_WANTED) - responders.filter(isChaser).length;
+  if (backupsToSend <= 0) nextBackupIn = BACKUP_DELAY; // If one is already on its way, don't delay it.
+  backupsToSend = carsForStars(MAX_WANTED) - responders.filter(isPoliceChaser).length;
 }
 
 // "trail" is a list of places to follow, ending at the player.
@@ -149,6 +155,7 @@ function stopChase() {
   caughtTime = 0;
   grabTime = 0;
   bustedTime = 0;
+  endSwat(); // swat.js
 }
 
 // Slide the player's car sideways, out of a first responder's way.
@@ -419,6 +426,17 @@ function crashIntoTraffic(responder, vehicle) {
   damageOther(vehicle, speed, responder);
 }
 
+// Is this one finished with the chase, and on its way home?
+function isGoingHome(responder) {
+  return !isChaser(responder) && !responder.scene && !responder.empty && !isBlocking(responder);
+}
+
+// When lots of police cars leave at once, they'd block each other forever. So two that are both
+// going home can squeeze past each other after a wait. They never do this to a roadblock or a chase.
+function canSqueezePast(responder, other) {
+  return responder.squeezeTime > 0 && isGoingHome(responder) && isGoingHome(other);
+}
+
 // A first responder has driven into another one. "responder" is the one that was moving.
 // Hitting a stopped car at speed, like a roadblock, is a real crash. Otherwise it waits, then nudges past.
 function hitResponder(responder, other, time) {
@@ -436,6 +454,11 @@ function hitResponder(responder, other, time) {
   }
   responder.policeWait += time;
   if (responder.policeWait < NUDGE_AFTER) return;
+  if (isGoingHome(responder) && isGoingHome(other)) {
+    responder.squeezeTime = SQUEEZE_TIME;
+    responder.policeWait = 0;
+    return;
+  }
   const stunned = other.stunned;
   shove(responder, other, goX, goY, NUDGE_SPEED, []);
   other.stunned = stunned; // A nudge doesn't hurt.
@@ -511,6 +534,7 @@ function driveChase(responder, time) {
   });
   // If traffic has boxed it in for a while, let it squeeze past. It never goes through other police cars.
   const vehicles = (responder.stuck > 3 ? responders : allVehicles().concat(patients)).filter(function (vehicle) {
+    if (responders.includes(vehicle) && canSqueezePast(responder, vehicle)) return false;
     return vehicle !== responder && Math.hypot(vehicle.x - responder.x, vehicle.y - responder.y) < 45 && !vehiclesTouch(vehicle, responder);
   });
   // The nearby lists are made around the player. Far away from there, just trust the trail.
@@ -720,14 +744,15 @@ function findWayTo(target, reach) {
   return trail;
 }
 
-function sendBackup() {
+// "type" is what to send: a police car, or a SWAT truck (see swat.js).
+function sendBackup(type) {
   const trail = findWayTo(player, player.onFoot ? 80 : 20);
   if (trail === null || trail.length < 4) return false;
   const angle = Math.atan2(trail[3].y - trail[0].y, trail[3].x - trail[0].x);
-  const police = newResponder(RESPONDER_TYPES[0], trail[0].x, trail[0].y, angle);
+  const police = newResponder(type, trail[0].x, trail[0].y, angle);
   police.speed = 20;
   joinChase(police, trail);
-  Object.assign(police, damagedPolice.shift()); // This does nothing if the list is empty.
+  Object.assign(police, (type.isSwat ? swatDamage : damagedPolice).shift()); // This does nothing if the list is empty.
   responders.push(police);
   return true;
 }
@@ -744,9 +769,10 @@ function updateChase(time) {
     chaseTime -= time;
     nextBackupIn -= time;
     if (backupsToSend > 0 && nextBackupIn <= 0 && splashTime <= 0) {
-      if (sendBackup()) backupsToSend = backupsToSend - 1;
+      if (sendBackup(RESPONDER_TYPES[0])) backupsToSend = backupsToSend - 1;
       nextBackupIn = 0.6; // the next one, or another try
     }
+    updateSwat(time);
     updateRoadblock(time);
     updateOfficers(time);
     checkBusted(time);

@@ -259,7 +259,7 @@ function showHint() {
   if (isUrgent) {
     // Nothing matters more than getting away!
   } else if (ride) {
-    hint = isPoliceCar(ride) ? "Press E to take the police car (5 stars!)" : "Press E to get in";
+    hint = isSwat(ride) ? "Press E to take the SWAT truck (5 stars!)" : isPoliceCar(ride) ? "Press E to take the police car (5 stars!)" : "Press E to get in";
   } else if (caughtTime > 0) {
     // The player has stopped too close to the police.
     hint = player.onFoot ? "You're about to be busted! Run!" : "You're about to be busted! Drive away, or press E and run!";
@@ -347,6 +347,6 @@ function drawPerson(person, shirt, hat) {
 function drawPeople() {
   patients.forEach(drawPatient);
   for (const person of people.concat(crewOnFoot())) drawPerson(person, person.shirt, person.hair);
-  for (const officer of officers) drawPerson(officer, "#1f3f7a", "#101a2b");
+  for (const officer of officers) drawPerson(officer, officer.isSwat ? "#14181b" : "#1f3f7a", officer.isSwat ? "#3b444b" : "#101a2b");
   if (player.onFoot) drawPerson(player, SHIRT_COLOR, "#5a3a22");
 }

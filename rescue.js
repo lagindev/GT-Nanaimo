@@ -22,6 +22,7 @@ function squish(person) {
   patients.push(person);
   playSquish();
   wantedToMax();
+  countSquish(); // swat.js
   if (rescue === null) startRescue(person);
 }
 

@@ -28,6 +28,7 @@ function wantsOut(cruiser) {
 function addOfficer(cruiser, door) {
   const officer = makePerson(door.x, door.y, cruiser.angle);
   officer.cruiser = cruiser;
+  officer.isSwat = isSwat(cruiser); // they wear black
   officer.trail = cruiser.trail ? cruiser.trail.slice() : [{ x: player.x, y: player.y }];
   officer.wayBack = []; // where they've been, so they can find their car again
   officer.stuck = 0;
@@ -159,11 +160,12 @@ function updateOfficers(time) {
   responders = responders.filter((cruiser) => !lost.includes(cruiser));
   // It's really the same car catching up, so the next one keeps its damage.
   for (const cruiser of lost) {
-    if (cruiser.hits > 0) damagedPolice.push({ hits: cruiser.hits, dents: cruiser.dents });
+    if (cruiser.hits > 0) (isSwat(cruiser) ? swatDamage : damagedPolice).push({ hits: cruiser.hits, dents: cruiser.dents });
   }
   // Don't call more than your stars allow.
-  const missing = carsForStars(wantedLevel) - responders.filter(isChaser).length;
-  if (lost.length > 0) backupsToSend = Math.max(0, Math.min(backupsToSend + lost.length, missing));
+  const missing = carsForStars(wantedLevel) - responders.filter(isPoliceChaser).length;
+  const lostPolice = lost.filter((cruiser) => !isSwat(cruiser)).length; // swat.js sends its own
+  if (lostPolice > 0) backupsToSend = Math.max(0, Math.min(backupsToSend + lostPolice, missing));
 }
 
 // Officers whose car was taken can't stop you while you're driving.

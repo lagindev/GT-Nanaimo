@@ -66,11 +66,12 @@ function makeResponder(road) {
 function newResponder(type, x, y, angle) {
   return {
     type: type,
-    isTruck: type.name !== "police", // ambulances and fire trucks have a deep horn
+    isTruck: type.name !== "police" || type.isSwat === true, // the big ones have a deep horn
     hornPitch: 1,
     bumped: 0, // counts down after the player bumps into it
     silent: false, // true if its lights are on but its siren is off
     policeWait: 0, // how long another first responder has been in its way
+    squeezeTime: 0, // counts down while it may squeeze past others that are going home
     leaving: false, // true when a chase is over and it's going home
     trail: null, // chase.js uses this during a police chase
     length: type.length,
@@ -170,7 +171,10 @@ function spaceBeforeResponderHits(responder, other) {
 function findBestGap(responder, road) {
   // When the player has blocked the road for a while, only worry about getting around them.
   const goingAround = responder.goAround > 0;
-  const others = goingAround ? [] : allVehicles().filter((other) => other !== responder && !other.spot);
+  const others = goingAround ? [] : allVehicles().filter(function (other) {
+    if (responders.includes(other) && canSqueezePast(responder, other)) return false;
+    return other !== responder && !other.spot;
+  });
   const obstacles = splashTime <= 0 ? others.concat(player) : others;
   const blocks = [];
   for (const other of obstacles) {
@@ -209,6 +213,7 @@ function findBestGap(responder, road) {
 
 function driveResponder(responder, time) {
   responder.honkWait = Math.max(0, responder.honkWait - time);
+  responder.squeezeTime = Math.max(0, responder.squeezeTime - time);
   if (responder.trail) {
     driveChase(responder, time);
     return;
@@ -258,7 +263,7 @@ function driveResponder(responder, time) {
   }
   // Slow down for other first responders too, such as a police roadblock.
   for (const other of responders) {
-    if (other === responder) continue;
+    if (other === responder || canSqueezePast(responder, other)) continue;
     const space = spaceBeforeResponderHits(responder, other);
     const theirSpeed = Math.max(0, other.speed * Math.cos(other.angle - responder.angle)); // 0 if they're coming at us
     speed = Math.min(speed, Math.sqrt(theirSpeed * theirSpeed + 2 * slowing * space + 4));
@@ -282,7 +287,7 @@ function driveResponder(responder, time) {
   responder.speed = moveToward(responder.speed, speed, (speed < responder.speed ? 14 : 10) * time);
 
   // Move, but never through the player or another first responder.
-  const canHit = responders.filter((other) => other !== responder && !vehiclesTouch(responder, other));
+  const canHit = responders.filter((other) => other !== responder && !canSqueezePast(responder, other) && !vehiclesTouch(responder, other));
   const { x, y, angle, frontX, frontY, along } = responder;
   responder.along += responder.speed * time;
   planAhead(responder);
@@ -424,7 +429,9 @@ function drawResponder(responder) {
   pen.fillStyle = "#1c2830"; // front window
   pen.fillRect(l / 2 - 1.5, -w * 0.4, 0.7, w * 0.8);
 
-  if (type.name === "police") {
+  if (type.isSwat) {
+    drawSwatRoof(l, w); // swat.js
+  } else if (type.name === "police") {
     pen.fillRect(-l * 0.36, -w * 0.4, l * 0.1, w * 0.8); // back window
   } else if (type.name === "ambulance") {
     pen.fillStyle = "#1d5fae"; // a blue cross on the roof

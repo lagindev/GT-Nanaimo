@@ -248,6 +248,7 @@ function resetTraffic() {
   fillStreets = true;
   stopRescue();
   stopChase();
+  helicopter = null;
 }
 
 // ---------- Not hitting things ----------

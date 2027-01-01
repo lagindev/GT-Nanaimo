@@ -100,7 +100,7 @@ function setUpRoadblock() {
 
   // Use police cars you can't see. If there aren't enough, call more.
   const unseen = responders.filter(function (responder) {
-    return isChaser(responder) && !responder.empty && distanceOffScreen(responder.x, responder.y) > 12;
+    return isPoliceChaser(responder) && !responder.empty && distanceOffScreen(responder.x, responder.y) > 12;
   });
   const cars = [];
   for (const spot of place.spots) {
@@ -130,7 +130,7 @@ function endRoadblock() {
   }
 
   // If that's too many police cars for your stars, the farthest ones go home.
-  const chasers = responders.filter(isChaser).sort(function (a, b) {
+  const chasers = responders.filter(isPoliceChaser).sort(function (a, b) {
     return Math.hypot(a.x - player.x, a.y - player.y) - Math.hypot(b.x - player.x, b.y - player.y);
   });
   for (const police of chasers.slice(carsForStars(wantedLevel))) {

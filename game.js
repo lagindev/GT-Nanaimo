@@ -483,6 +483,7 @@ function draw() {
   drawRoofs(buildings);
 
   drawLights();
+  drawHelicopter(); // swat.js
 
   // Names of buildings and parks.
   pen.font = "bold 2.2px system-ui, sans-serif";
@@ -704,6 +705,7 @@ function loop(now) {
     updateDamage(time);
     updateRepairs(time);
     updateWaves(time);
+    updateHelicopter(time);
   }
   draw();
   drawMiniMap();

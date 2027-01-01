@@ -24,6 +24,7 @@ let screechVolume;
 let roadVolume;
 let sirenWave;
 let sirenVolume;
+let chopperVolume;
 let rattleLoop;
 let rattleVolume;
 let misfireEnd = 0;           // when the engine's current hiccup is over
@@ -100,6 +101,30 @@ function startSound() {
   sirenFilter.connect(sirenVolume);
   sirenVolume.connect(mainVolume);
   sirenWave.start();
+
+  // The helicopter is a low rush of air that gets loud and quiet 11 times a second: whop-whop-whop.
+  chopperVolume = audio.createGain();
+  chopperVolume.gain.value = 0;
+  const air = audio.createBufferSource();
+  air.buffer = noise;
+  air.loop = true;
+  const airFilter = audio.createBiquadFilter();
+  airFilter.type = "lowpass";
+  airFilter.frequency.value = 260;
+  const chop = audio.createGain();
+  chop.gain.value = 0.5;
+  const blades = audio.createOscillator();
+  blades.frequency.value = 11;
+  const bladeStrength = audio.createGain();
+  bladeStrength.gain.value = 0.5;
+  blades.connect(bladeStrength);
+  bladeStrength.connect(chop.gain); // this turns the volume up and down
+  air.connect(airFilter);
+  airFilter.connect(chop);
+  chop.connect(chopperVolume);
+  chopperVolume.connect(mainVolume);
+  air.start();
+  blades.start();
 
   // The tire screech is always playing, but it's silent until the car skids.
   screechVolume = audio.createGain();
@@ -252,6 +277,11 @@ function updateSiren(name, loudness, pitchChange) {
   let wave = 0.5 - 0.5 * Math.cos((audio.currentTime / siren.seconds) * Math.PI * 2);
   if (siren.twoNotes) wave = Math.round(wave); // only ever 0 (low) or 1 (high)
   sirenWave.frequency.setTargetAtTime((siren.low + (siren.high - siren.low) * wave) * pitchChange, audio.currentTime, 0.02);
+}
+
+// swat.js calls this. The helicopter is silent when "loudness" is 0.
+function updateChopper(loudness) {
+  if (audio) glide(chopperVolume.gain, loudness);
 }
 
 // ---------- Sounds that play once ----------
