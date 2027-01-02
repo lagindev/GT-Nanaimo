@@ -4,7 +4,9 @@
 // ---------- Settings: change these numbers and see what happens! ----------
 
 const CHASE_TIME = 90;        // how many seconds the police chase you
-const CHASE_SPEED = 58;       // metres per second (your own top speed is TOP_SPEED in game.js)
+const CHASE_SPEED = 46;       // metres per second (your own top speed is TOP_SPEED in game.js, which is a bit faster)
+const CHASE_ACCELERATION = 9; // how quickly police cars speed up in a chase (yours is ACCELERATION in game.js)
+const CHASE_CORNERS = 6;      // how fast they take corners (bigger is faster, and harder to lose)
 const CHASE_OFF_ROAD = 11;    // how fast the police car goes on grass
 const CHASE_GAP = 8;          // how close it gets, in metres (from the middle of each car)
 const CARS_AT_EACH_STAR = [1, 3, 5, 6, 8]; // police cars after you at 1 star, 2 stars, 3 stars...
@@ -30,6 +32,8 @@ const BUSTED_AFTER = 2.5;     // how many seconds you can be that slow before yo
 const BUSTED_SCREEN_TIME = 4; // how long the "BUSTED!" screen stays up
 
 const chaseBox = document.getElementById("chase");
+const chaseStars = document.getElementById("chase-stars");
+const chaseText = document.getElementById("chase-text");
 
 let wantedLevel = 0;    // how many stars you have
 let chaseTime = 0;      // seconds left in the chase
@@ -63,6 +67,7 @@ function isPoliceChaser(responder) {
 // game.js calls this when the player drives into one.
 function bumpResponder(responder) {
   honk(responder);
+  if (isChasing() && isPoliceCar(responder)) spotPlayer(); // hiding.js
   if (responder.type.name !== "police") {
     responder.bumped = 3; // Ambulances and fire trucks have somewhere to be, so they push past.
   } else if (!isChasing()) {
@@ -91,7 +96,10 @@ function ramVehicle(vehicle) {
 
   carsRammed = carsRammed + 1;
   sinceLastRam = 0;
-  if (isChasing()) chaseTime = CHASE_TIME; // The countdown only runs out if you stop ramming cars.
+  if (isChasing()) {
+    chaseTime = CHASE_TIME; // The countdown only runs out if you stop ramming cars.
+    spotPlayer(); // Someone tells the police where you are.
+  }
   if (carsRammed >= carsForNextStar()) {
     carsRammed = 0;
     if (wantedLevel < MAX_WANTED) addStar();
@@ -120,6 +128,7 @@ function addStar() {
   backupsToSend = backupsToSend + extraCars;
   nextStarIn = 3;
   chaseTime = CHASE_TIME;
+  spotPlayer(); // hiding.js
 }
 
 // Taking a police car, or squishing someone, means the most stars there are right away!
@@ -128,6 +137,7 @@ function wantedToMax() {
   chaseTime = CHASE_TIME;
   calmTime = 0;
   nextStarIn = 3;
+  spotPlayer(); // hiding.js
   if (backupsToSend <= 0) nextBackupIn = BACKUP_DELAY; // If one is already on its way, don't delay it.
   backupsToSend = carsForStars(MAX_WANTED) - responders.filter(isPoliceChaser).length;
 }
@@ -162,6 +172,7 @@ function stopChase() {
   grabTime = 0;
   bustedTime = 0;
   endSwat(); // swat.js
+  stopHiding(); // hiding.js
 }
 
 // Slide the player's car sideways, out of a first responder's way.
@@ -208,6 +219,7 @@ function isClearTo(responder, place, buildings) {
 // Remember where the player has been.
 function addToTrail(trail) {
   const last = trail[trail.length - 1];
+  if (isHidden()) return; // Nobody knows where you are.
   if (player.isBoat || isSwimming()) return; // Nobody can follow you out to sea.
   if (splashTime <= 0 && Math.hypot(player.x - last.x, player.y - last.y) > 3) {
     trail.push({ x: player.x, y: player.y });
@@ -216,7 +228,9 @@ function addToTrail(trail) {
 
 // Follow the player's trail. Wherever the player could drive, the police can too.
 // Officers on foot (see officers.js) use this too.
-function chooseChaseTarget(responder, buildings) {
+function chooseChaseTarget(responder, buildings, time) {
+  if (isHidden()) return chooseSearchTarget(responder, buildings, time); // hiding.js
+  if (responder.isSearching) stopSearching(responder);
   const playerDistance = Math.hypot(player.x - responder.x, player.y - responder.y);
   if (responder.shortcutTime > 0) {
     // On a shortcut, ignore the player's trail until we get to the end, or the player stops.
@@ -337,7 +351,7 @@ function changeItsMind(responder, time) {
 function tryShortcut(responder) {
   const distance = Math.hypot(player.x - responder.x, player.y - responder.y);
   const isClosest = placeInLine(responder) === 0; // The closest one stays behind you.
-  if (responder.shortcutTime > 0 || player.onFoot || player.isBoat || splashTime > 0 || player.speed < 8) return;
+  if (isHidden() || responder.shortcutTime > 0 || player.onFoot || player.isBoat || splashTime > 0 || player.speed < 8) return;
   if (distance < 20 || distance > 250 || (isClosest && distance < 60)) return;
 
   // Guess where the player will be in a few seconds.
@@ -557,7 +571,7 @@ function driveChase(responder, time) {
     trimTrail(responder, buildings); // An ambulance or fire truck on its way to help (see rescue.js).
     target = aimAlongTrail(responder);
   } else {
-    target = isChaser(responder) ? chooseChaseTarget(responder, buildings) : returnToRoad(responder);
+    target = isChaser(responder) ? chooseChaseTarget(responder, buildings, time) : returnToRoad(responder);
   }
   if (target === null) return;
   const gapX = target.x - responder.x;
@@ -591,8 +605,10 @@ function driveChase(responder, time) {
     // Hurry, but stop before reaching the patient.
     const left = Math.hypot(responder.scene.x - responder.x, responder.scene.y - responder.y) - responder.scene.gap;
     speed = Math.min(RESPONDER_SPEED, Math.sqrt(2 * 9 * Math.max(0, left)));
+  } else if (isHidden() && responder.isLooking) {
+    speed = Math.min(speed, SEARCH_SPEED);
   }
-  speed = Math.min(speed, Math.max(6, 9 / Math.max(0.01, Math.abs(turn))));
+  speed = Math.min(speed, Math.max(6, (isChaser(responder) ? CHASE_CORNERS : 9) / Math.max(0.01, Math.abs(turn))));
   if (canCheck && !findRoad(responder.x, responder.y)) speed = Math.min(speed, CHASE_OFF_ROAD);
   if (space < reach) speed = Math.min(speed, Math.sqrt(9 + 2 * 14 * space));
   if (target === player) {
@@ -618,7 +634,8 @@ function driveChase(responder, time) {
     responder.backingUp -= time;
     speed = -5;
   }
-  responder.speed = moveToward(responder.speed, speed, (speed < responder.speed ? 26 : 14) * time);
+  const faster = isChaser(responder) ? CHASE_ACCELERATION : 14;
+  responder.speed = moveToward(responder.speed, speed, (speed < responder.speed ? 26 : faster) * time);
 
   const before = { x: responder.x, y: responder.y, angle: responder.angle };
   const grip = Math.max(-1, Math.min(1, responder.speed / 8));
@@ -759,7 +776,8 @@ function findWayTo(target, reach) {
 
 // "type" is what to send: a police car, or a SWAT truck (see swat.js).
 function sendBackup(type) {
-  const trail = findWayTo(player, player.onFoot || player.isBoat ? 80 : 20);
+  const place = knownPlace(); // hiding.js
+  const trail = findWayTo(place, place.onFoot || place.isBoat ? 80 : 20);
   if (trail === null || trail.length < 4) return false;
   const angle = Math.atan2(trail[3].y - trail[0].y, trail[3].x - trail[0].x);
   const police = newResponder(type, trail[0].x, trail[0].y, angle);
@@ -785,6 +803,8 @@ function updateChase(time) {
       if (sendBackup(RESPONDER_TYPES[0])) backupsToSend = backupsToSend - 1;
       nextBackupIn = 0.6; // the next one, or another try
     }
+    updateHiding(time); // hiding.js
+    if (!isChasing()) return showChase(); // You got away!
     updateSwat(time);
     updateRoadblock(time);
     updateOfficers(time);
@@ -810,17 +830,17 @@ function escapeChase() {
 // Have the police caught the player?
 function checkBusted(time) {
   // Staying still near the police gets you busted, in a vehicle or on foot.
-  const isClose = officers.some(function (officer) {
+  const isClose = !isHidden() && officers.some(function (officer) {
     return canCatchPlayer(officer) && Math.hypot(player.x - officer.x, player.y - officer.y) < BUSTED_DISTANCE;
   }) || responders.some(function (police) {
-    return isChaser(police) && !police.empty && police.stunned <= 0 && Math.hypot(player.x - police.x, player.y - police.y) < BUSTED_DISTANCE;
+    return !isHidden() && isChaser(police) && !police.empty && police.stunned <= 0 && Math.hypot(player.x - police.x, player.y - police.y) < BUSTED_DISTANCE;
   });
   // They won't get wet, so a swimmer is only caught by an officer close enough to grab them.
   const canCatch = isClose && splashTime <= 0 && !isSwimming() && Math.abs(player.speed) < BUSTED_SPEED;
   caughtTime = canCatch ? caughtTime + time : 0;
 
   // On foot, an officer can also run up and grab you.
-  const canGrab = player.onFoot && headStart <= 0 && officerIsWithin(GRAB_DISTANCE);
+  const canGrab = player.onFoot && !isHidden() && headStart <= 0 && officerIsWithin(GRAB_DISTANCE);
   grabTime = canGrab ? grabTime + time : 0;
 
   if (caughtTime > BUSTED_AFTER || grabTime > GRAB_TIME) getBusted();
@@ -834,11 +854,15 @@ function getBusted() {
 // ---------- The stars and countdown on the screen ----------
 
 function showChase() {
+  showHiding(); // hiding.js
   // The box appears during a chase, and as a warning once you've rammed a car.
   chaseBox.hidden = isGameOver() || (!isChasing() && carsRammed === 0);
   if (chaseBox.hidden) return;
-  let text = "★".repeat(wantedLevel) + "☆".repeat(MAX_WANTED - wantedLevel);
-  if (isChasing()) text += " Police chase! " + Math.ceil(chaseTime);
+  chaseStars.textContent = "★".repeat(wantedLevel) + "☆".repeat(MAX_WANTED - wantedLevel);
+  chaseBox.classList.toggle("searching", isHidden()); // The stars flash while they search for you.
+  let text = "";
+  if (isHidden()) text += " Searching for you";
+  else if (isChasing()) text += " Police chase! " + Math.ceil(chaseTime);
   if (carsRammed > 0) text += " · Cars hit: " + carsRammed + " of " + carsForNextStar();
-  chaseBox.textContent = text;
+  chaseText.textContent = text;
 }

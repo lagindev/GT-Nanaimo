@@ -19,8 +19,9 @@ let officers = [];            // officers who are on foot now
 
 // Should this police car stop so its officer can get out?
 function wantsOut(cruiser) {
-  if (!player.onFoot || !isChaser(cruiser) || cruiser.empty) return false;
-  const distance = Math.hypot(player.x - cruiser.x, player.y - cruiser.y);
+  const place = knownPlace(); // hiding.js
+  if (!place.onFoot || !isChaser(cruiser) || cruiser.empty) return false;
+  const distance = Math.hypot(place.x - cruiser.x, place.y - cruiser.y);
   // Get out further away if something is blocking the car, such as a building or another police car.
   return distance < GET_OUT_DISTANCE || (distance < 60 && cruiser.stuck > 1);
 }
@@ -74,7 +75,7 @@ function runAfterPlayer(officer, time) {
   if (!last || Math.hypot(officer.x - last.x, officer.y - last.y) > 2) {
     officer.wayBack.push({ x: officer.x, y: officer.y });
   }
-  run(officer, chooseChaseTarget(officer, near.buildings), time);
+  run(officer, chooseChaseTarget(officer, near.buildings, time), time);
 }
 
 function runToCruiser(officer, time) {
@@ -130,7 +131,8 @@ function updateOfficers(time) {
   }
 
   // Officers only go back to their cars once you drive off.
-  const drivingOff = !player.onFoot && Math.abs(player.speed) > BUSTED_SPEED;
+  const place = knownPlace();
+  const drivingOff = !place.onFoot && Math.abs(place.speed) > BUSTED_SPEED;
   for (const officer of officers) {
     if (officer.cruiser && !responders.includes(officer.cruiser)) officer.cruiser = null;
     officer.stunned = Math.max(0, officer.stunned - time);
@@ -144,7 +146,7 @@ function updateOfficers(time) {
 
   officers = officers.filter(function (officer) {
     const off = distanceOffScreen(officer.x, officer.y);
-    if (officer.cruiser && off > 20 && !(isChasing() && player.onFoot)) {
+    if (officer.cruiser && off > 20 && !(isChasing() && place.onFoot)) {
       getBackIn(officer); // Nobody can see, so skip the long walk.
       return false;
     }
@@ -153,7 +155,7 @@ function updateOfficers(time) {
 
   // If a police car has lost you, another one takes over from somewhere closer.
   for (const cruiser of responders) {
-    const isLost = isChasing() && isChaser(cruiser) && !cruiser.empty && !isBlocking(cruiser) && distanceOffScreen(cruiser.x, cruiser.y) > 15;
+    const isLost = isChasing() && !isHidden() && isChaser(cruiser) && !cruiser.empty && !isBlocking(cruiser) && distanceOffScreen(cruiser.x, cruiser.y) > 15;
     cruiser.lostTime = isLost ? (cruiser.lostTime || 0) + time : 0;
   }
   const lost = responders.filter((cruiser) => cruiser.lostTime > LOST_TIME);

@@ -11,6 +11,7 @@ const SWAT_ARMOR = 2;         // crashes do this many times less damage to a SWA
 const SWAT_EVERY = 2;         // seconds between one SWAT truck setting out and the next
 const HELI_SPEED = 75;        // the helicopter's top speed, in metres per second (faster than any car)
 const HELI_DISTANCE = 13;     // how far to the side of you it circles, in metres
+const HELI_SEARCH = 30;       // the same, while it searches for you
 const HELI_VOLUME = 0.5;      // 0 is silent
 
 // It counts as police, so it follows all the same rules as a police car.
@@ -95,6 +96,7 @@ function updateHelicopter(time) {
   heli.spin += time * 22;
   heli.circle += time * 0.35;
 
+  const goal = knownPlace(); // hiding.js
   // How fast do we want to go, and which way?
   let wantX;
   let wantY;
@@ -103,9 +105,11 @@ function updateHelicopter(time) {
     wantX = Math.cos(away) * HELI_SPEED;
     wantY = Math.sin(away) * HELI_SPEED;
   } else {
-    // Match your speed, and drift toward a place beside you.
-    wantX = Math.cos(player.angle) * player.speed + (player.x + Math.cos(heli.circle) * HELI_DISTANCE - heli.x) * 1.2;
-    wantY = Math.sin(player.angle) * player.speed + (player.y + Math.sin(heli.circle) * HELI_DISTANCE - heli.y) * 1.2;
+    // Match your speed, and drift toward a place beside you. If it can't see you, it circles wider to search.
+    const moving = isHidden() ? 0 : player.speed;
+    const reach = isHidden() ? HELI_SEARCH : HELI_DISTANCE;
+    wantX = Math.cos(goal.angle) * moving + (goal.x + Math.cos(heli.circle) * reach - heli.x) * 1.2;
+    wantY = Math.sin(goal.angle) * moving + (goal.y + Math.sin(heli.circle) * reach - heli.y) * 1.2;
     const tooFast = Math.hypot(wantX, wantY) / HELI_SPEED;
     if (tooFast > 1) {
       wantX /= tooFast;
@@ -121,13 +125,15 @@ function updateHelicopter(time) {
 
   // Face the way it's flying, or face you when it's hovering.
   const isFlying = heli.leaving || Math.hypot(heli.speedX, heli.speedY) > 8;
-  const facing = isFlying ? Math.atan2(heli.speedY, heli.speedX) : Math.atan2(player.y - heli.y, player.x - heli.x);
+  const facing = isFlying ? Math.atan2(heli.speedY, heli.speedX) : Math.atan2(goal.y - heli.y, goal.x - heli.x);
   heli.angle += turnBetween(heli.angle, facing) * (1 - Math.exp(-2.5 * time));
 
   // The searchlight is a little slow to follow you.
   const follow = 1 - Math.exp(-6 * time);
-  heli.lightX += (player.x - heli.lightX) * follow;
-  heli.lightY += (player.y - heli.lightY) * follow;
+  // While it searches, the light sweeps from side to side.
+  const sweep = isHidden() ? 14 : 0;
+  heli.lightX += (goal.x + Math.cos(heli.spin / 15) * sweep - heli.lightX) * follow;
+  heli.lightY += (goal.y + Math.sin(heli.spin / 11) * sweep - heli.lightY) * follow;
 
   const off = distanceOffScreen(heli.x, heli.y);
   updateChopper(isGameOver() ? 0 : Math.max(0, 1 - off / 80) * HELI_VOLUME); // sound.js

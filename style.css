@@ -16,6 +16,7 @@ canvas {
 #street,
 #speed,
 #chase,
+#hide,
 #hint,
 #stamina,
 #gas,
@@ -52,6 +53,29 @@ canvas {
   background-color: #b3201d;
   font-size: 20px;
   font-weight: bold;
+  white-space: nowrap;
+}
+
+/* While the police search for you, the box turns blue and the stars flash. */
+#chase.searching {
+  background-color: #23467d;
+}
+
+#chase.searching #chase-stars {
+  animation: flash 0.8s ease-in-out infinite alternate;
+}
+
+@keyframes flash {
+  to {
+    opacity: 0.25;
+  }
+}
+
+/* How much longer you have to stay hidden. */
+#hide {
+  top: 124px;
+  left: 50%;
+  transform: translateX(-50%);
   white-space: nowrap;
 }
 
@@ -93,6 +117,7 @@ canvas {
 }
 
 #stamina,
+#hide,
 #gas {
   display: flex;
   align-items: center;
@@ -101,11 +126,13 @@ canvas {
 }
 
 #stamina[hidden],
+#hide[hidden],
 #gas[hidden] {
   display: none;
 }
 
 #stamina-track,
+#hide-track,
 #gas-track {
   width: 180px;
   height: 14px;
@@ -115,6 +142,7 @@ canvas {
 }
 
 #stamina-bar,
+#hide-bar,
 #gas-bar {
   height: 100%;
   background-color: #4fc3dc;

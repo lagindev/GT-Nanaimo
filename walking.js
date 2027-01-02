@@ -203,6 +203,7 @@ function giveHeadStart() {
 }
 
 function getIn(vehicle) {
+  const wasSeen = isChasing() && !isHidden() && canPoliceSeeYou(); // hiding.js
   const isParked = parked.includes(vehicle);
   parked = parked.filter((other) => other !== vehicle);
   traffic = traffic.filter((other) => other !== vehicle);
@@ -233,6 +234,7 @@ function getIn(vehicle) {
     safe = { x: player.x, y: player.y, angle: player.angle };
   }
   playDoor();
+  if (wasSeen) knownCars.add(player); // They watched you get in, so it's no disguise.
   if (isPoliceCar(vehicle)) {
     if (!isParked) loseCruiser(vehicle); // officers.js leaves its officer behind
     wantedToMax();

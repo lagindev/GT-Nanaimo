@@ -13,7 +13,8 @@
   <!-- These boxes sit on top of the game. -->
   <div id="street"></div>
   <div id="speed"></div>
-  <div id="chase" hidden></div>
+  <div id="chase" hidden><span id="chase-stars"></span><span id="chase-text"></span></div>
+  <div id="hide" hidden><span id="hide-text"></span> <div id="hide-track"><div id="hide-bar"></div></div></div>
   <div id="hint" hidden></div>
   <div id="stamina" hidden>Stamina <div id="stamina-track"><div id="stamina-bar"></div></div></div>
   <div id="gas" hidden>Gas <div id="gas-track"><div id="gas-bar"></div></div> <span id="gas-text"></span></div>
@@ -49,6 +50,7 @@
         <tr><th>Run (on foot)</th><td><kbd>Shift</kbd></td></tr>
         <tr><th>Walk any way (on foot)</th><td>Hold the mouse</td></tr>
         <tr><th>Swim (for up to a minute)</th><td>Walk into the water</td></tr>
+        <tr><th>Hide from the police</th><td>Get out of sight</td></tr>
         <tr><th>Start again at the Bastion</th><td><kbd>R</kbd></td></tr>
         <tr><th>Mute or unmute</th><td><kbd>M</kbd></td></tr>
         <tr><th>Open or close the menu</th><td><kbd>Esc</kbd></td></tr>
@@ -92,6 +94,7 @@
   <script src="swat.js"></script>
   <script src="walking.js"></script>
   <script src="officers.js"></script>
+  <script src="hiding.js"></script>
   <script src="people.js"></script>
   <script src="rescue.js"></script>
   <script src="damage.js"></script>

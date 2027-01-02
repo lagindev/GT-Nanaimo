@@ -130,7 +130,8 @@ function endRoadblock() {
   roadblock = null;
   nextRoadblockIn = ROADBLOCK_EVERY;
   for (const police of cars) {
-    joinChase(police, findRoute(police, player, false) || [{ x: player.x, y: player.y }]);
+    const place = knownPlace(); // hiding.js
+    joinChase(police, findRoute(police, place, false) || [{ x: place.x, y: place.y }]);
   }
 
   // If that's too many police cars for your stars, the farthest ones go home.
@@ -150,13 +151,17 @@ function endRoadblock() {
 function updateRoadblock(time) {
   if (roadblock === null) {
     nextRoadblockIn -= time;
-    if (nextRoadblockIn > 0 || wantedLevel < ROADBLOCK_STARS) return;
+    if (nextRoadblockIn > 0 || wantedLevel < ROADBLOCK_STARS || isHidden()) return;
     if (player.onFoot || player.isBoat || player.speed < 10 || splashTime > 0) return;
     if (!setUpRoadblock()) nextRoadblockIn = 1; // Try again soon.
     return;
   }
 
   roadblock.time -= time;
+  if (isHidden()) {
+    if (roadblock.time <= 0) endRoadblock(); // They join the search.
+    return;
+  }
   const gapX = player.x - roadblock.x;
   const gapY = player.y - roadblock.y;
   const distance = Math.hypot(gapX, gapY);
