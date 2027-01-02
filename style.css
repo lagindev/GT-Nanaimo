@@ -19,6 +19,7 @@ canvas {
 #hint,
 #stamina,
 #gas,
+#muted,
 #menu-button {
   position: fixed;
   padding: 8px 16px;
@@ -70,6 +71,13 @@ canvas {
   font: inherit;
   font-size: 14px;
   cursor: pointer;
+}
+
+/* Shows while the sound is off. */
+#muted {
+  top: 16px;
+  right: 16px;
+  font-size: 14px;
 }
 
 /* How much longer you can swim, and how much gas a speedboat has. */

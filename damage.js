@@ -101,6 +101,7 @@ function abandon(vehicle) {
   else if (!vehicle.empty) leaveDriverBehind(vehicle);
   vehicle.speed = 0;
   vehicle.fade = undefined; // turns off the flashing lights
+  vehicle.lightsOn = false;
   parked.push(vehicle);
 
   // Another police car takes its place.

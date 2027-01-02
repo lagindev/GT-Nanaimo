@@ -596,6 +596,43 @@ function playHonk(isTruck, loudness, pitchChange) {
   }
 }
 
+// Your own horn sounds for as long as you hold H. Trucks, fire trucks, ambulances and speedboats have a deeper one.
+let horn = null;              // the horn that's sounding now, or null
+
+function updateHorn(isHonking) {
+  if (!audio || Boolean(isHonking) === (horn !== null)) return;
+  const now = audio.currentTime;
+  if (!isHonking) {
+    horn.volume.gain.setTargetAtTime(0, now, 0.02);
+    for (const note of horn.notes) note.stop(now + 0.15);
+    horn = null;
+    return;
+  }
+  const isDeep = player.isTruck || player.isBoat || (player.type && player.type.name !== "police");
+  const filter = audio.createBiquadFilter();
+  const volume = audio.createGain();
+  filter.type = "lowpass";
+  filter.frequency.value = isDeep ? 900 : 1800;
+  volume.gain.setValueAtTime(0, now);
+  volume.gain.linearRampToValueAtTime(HONK_VOLUME, now + 0.02);
+  filter.connect(volume);
+  volume.connect(mainVolume);
+  const notes = (isDeep ? [185, 233] : [415, 523]).map(function (pitch) {
+    const note = audio.createOscillator();
+    note.type = "sawtooth";
+    note.frequency.value = pitch;
+    note.connect(filter);
+    note.start(now);
+    return note;
+  });
+  horn = { volume, notes };
+}
+
+// The click of a switch, for the emergency lights.
+function playSwitch() {
+  playNote("square", 1800, 0, 0.02, 0.06);
+}
+
 // Tires getting tangled in barbed wire (see barriers.js).
 function playWire() {
   playBurst("bandpass", 4200, 2600, 0.35, 0.18);
@@ -716,6 +753,7 @@ function playBuzzer() {
 
 function toggleMute() {
   muted = !muted;
+  document.getElementById("muted").hidden = !muted;
   if (audio) glide(mainVolume.gain, muted ? 0 : VOLUME);
 }
 

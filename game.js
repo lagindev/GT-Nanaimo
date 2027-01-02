@@ -132,6 +132,9 @@ window.addEventListener("keydown", function (event) {
   if (event.code === "KeyE" && !event.repeat) {
     getInOrOut();
   }
+  if (event.code === "KeyL" && !event.repeat) {
+    toggleLights(); // emergency.js
+  }
   if (event.code === "KeyM" && !event.repeat) {
     toggleMute();
   }
@@ -143,6 +146,12 @@ window.addEventListener("blur", function () {
   keys = {};
   pointer.held = false;
 });
+
+// Is the player in something with a horn? (Rowboats don't have one.)
+function canUseHorn() {
+  if (player.onFoot || player.isWreck || splashTime > 0 || isGameOver()) return false;
+  return !player.isBoat || isInSpeedboat();
+}
 
 // ---------- Mouse or trackpad ----------
 
@@ -740,6 +749,7 @@ function loop(now) {
     updateSwimming(time);
     updateGas(time);
     updateMetro(time);
+    updateHorn(keys.KeyH && canUseHorn()); // sound.js
     updateTraffic(time);
     updateShoved(time);
     updateParked(time);

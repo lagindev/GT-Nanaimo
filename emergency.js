@@ -417,6 +417,14 @@ function playLoudestSiren() {
   updateSiren(loudest.type.name, loudness, 343 / (343 - comingAtUs));
 }
 
+// game.js calls this when the player presses L. It only works in a first responder's vehicle.
+// The lights flash without a siren, and stay on if you get out.
+function toggleLights() {
+  if (!canUseHorn() || !player.type) return;
+  player.lightsOn = !player.lightsOn;
+  playSwitch(); // sound.js
+}
+
 // ---------- Drawing ----------
 
 function drawResponder(responder) {
@@ -451,8 +459,8 @@ function drawResponder(responder) {
     for (let x = -l / 2 + 0.7; x < l / 2 - 3; x += 0.6) pen.fillRect(x, -0.5, 0.12, 1);
   }
 
-  // The lights stay off once you've taken it. (Only first responders on duty have a "fade".)
-  if (responder.fade === undefined) {
+  // The lights go off when you take it, until you press L. (Only first responders on duty have a "fade".)
+  if (responder.fade === undefined && !responder.lightsOn) {
     pen.restore();
     return;
   }
