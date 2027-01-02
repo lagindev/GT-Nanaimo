@@ -268,6 +268,7 @@ function findTaxiStop(nearest, farthest) {
     const roadX = step.x + step.dx * along;
     const roadY = step.y + step.dy * along;
     const distance = Math.hypot(roadX - player.x, roadY - player.y);
+    if (!isOnMap(roadX, roadY, 15)) continue; // repairs.js
     if (distance < nearest || distance > farthest || isNearCorner(road, roadX, roadY)) continue;
     const curb = (road.w / 2 - 1.2) * side; // where you stop
     const sidewalk = (road.w / 2 + 1.7) * side; // where they stand

@@ -87,6 +87,12 @@ function makeShop(name) {
   };
 }
 
+// Is this place on the map, and at least "gap" metres from the edge? Some streets run past it.
+function isOnMap(x, y, gap) {
+  const { minX, maxX, minY, maxY } = MAP.bounds;
+  return x > minX + gap && x < maxX - gap && y > minY + gap && y < maxY - gap;
+}
+
 let waysToShops;              // game.js fills this in by calling setUpShops
 
 // For every point on every street: how far is the nearest of these places by road, and which point comes next?
@@ -98,6 +104,7 @@ function findWays(places, farthest = Infinity, links = junctions) {
   function look(road, i, next, shop) {
     const x = road.p[i * 2];
     const y = road.p[i * 2 + 1];
+    if (!isOnMap(x, y, 3)) return; // You can't drive there.
     const name = pointName(road, i);
     const far = next.far + Math.hypot(x - next.x, y - next.y);
     const known = ways.get(name);
