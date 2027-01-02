@@ -23,6 +23,7 @@ canvas {
 #taxi,
 #money,
 #muted,
+#clock,
 #menu-button {
   position: fixed;
   padding: 8px 16px;
@@ -177,6 +178,14 @@ canvas {
 #stamina.tired #stamina-bar,
 #gas.low #gas-bar {
   background-color: #e8483f;
+}
+
+/* The time of day, just above the mini-map. */
+#clock {
+  right: 16px;
+  bottom: 278px;
+  font-size: 18px;
+  font-weight: bold;
 }
 
 /* The mini-map sits just above the map credit. */

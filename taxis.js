@@ -5,6 +5,7 @@
 // ---------- Settings: change these numbers and see what happens! ----------
 
 const TAXI_SHARE = 0.12;      // 0.12 means 12 out of every 100 vehicles are taxis (0 is none)
+const TAXI_NIGHT_SHARE = 0.45; // the same, at night, when most other drivers are in bed
 const TAXI_BUSY = 0.4;        // how many taxis already have a rider when they appear (0.4 is 40 out of 100)
 const TAXI_LOOK_AHEAD = 65;   // how far ahead drivers look for someone to pick up, in metres
 const TAXI_RIDE_TIME = 25;    // the shortest ride, in seconds (some take twice as long)

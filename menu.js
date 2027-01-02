@@ -74,7 +74,7 @@ function saveGame() {
   // If the car is in the water, save the last safe place instead.
   // On foot, save where you left your vehicle. In a boat, save the last place you were on a road.
   const place = splashTime > 0 || player.isBoat ? safe : player.onFoot ? lastCar || safe : player;
-  const save = { x: place.x, y: place.y, angle: place.angle, hits: Math.min(place.hits || 0, FIRE_HITS), money: money };
+  const save = { x: place.x, y: place.y, angle: place.angle, hits: Math.min(place.hits || 0, FIRE_HITS), money: money, hour: hour };
 
   // localStorage only keeps text, so JSON.stringify turns our save into text.
   try {
@@ -95,6 +95,7 @@ function readSave() {
     if (save && Number.isFinite(save.x) && Number.isFinite(save.y) && Number.isFinite(save.angle)) {
       if (!(save.hits >= 0 && save.hits <= FIRE_HITS)) save.hits = 0; // Older saves don't have this.
       if (!(save.money >= 0)) save.money = 0;
+      if (!(save.hour >= 0 && save.hour < 24)) save.hour = START_HOUR; // daynight.js
       return save;
     }
   } catch (error) {
@@ -110,6 +111,7 @@ function loadGame() {
   safe = save;
   startOver(save);
   money = save.money; // taxis.js
+  hour = save.hour; // daynight.js
   closeMenu();
 }
 

@@ -3,7 +3,7 @@
 
 // ---------- Settings: change these numbers and see what happens! ----------
 
-const TRAFFIC_COUNT = 30;     // the most vehicles at one time (0 turns traffic off)
+const TRAFFIC_COUNT = 30;     // the most vehicles at one time, by day (0 turns traffic off)
 const TRUCK_SHARE = 0.3;      // 0.3 means 30 out of every 100 are work vehicles (see trucks.js)
 const TRAFFIC_GAP = 25;       // new vehicles appear at least this many metres apart
 const JAM_SIZE = 5;           // drivers start honking when you hold up this many vehicles
@@ -208,7 +208,7 @@ function tryToAddVehicle() {
     ending: false,
   };
 
-  if (Math.random() < TAXI_SHARE) {
+  if (Math.random() < (isNight() ? TAXI_NIGHT_SHARE : TAXI_SHARE)) {
     makeTaxi(vehicle); // taxis.js
   } else if (Math.random() < TRUCK_SHARE) {
     const kind = pickWorkVehicle(WORK_VEHICLES.filter((choice) => !choice.bigRoads || road.w >= BIG_ROAD));
@@ -559,7 +559,8 @@ function updateTraffic(time) {
   });
 
   const tries = fillView ? 300 : 6;
-  for (let i = 0; i < tries && traffic.length < TRAFFIC_COUNT; i++) {
+  const most = Math.round(TRAFFIC_COUNT * crowdSize()); // fewer at night (daynight.js)
+  for (let i = 0; i < tries && traffic.length < most; i++) {
     tryToAddVehicle();
   }
   fillView = false;

@@ -305,6 +305,9 @@ function addClutter(roof, building, box, area, dice) {
       });
     } else if (type < 0.7) {
       addBox3D(roof, building, box, along, across, 2.4, 1.6, [126, 178, 200], function (x, y) {
+        // Some skylights glow at night. citylights.js needs to know where they are.
+        if (!building.skylights) building.skylights = [];
+        building.skylights.push({ path: square(box, x, y, 2.3, 1.5), sleepy: Math.abs(Math.sin(x * 12.9 + y * 78.2) * 43758) % 1 });
         roof.line(makePath([box.place(x, y - 0.8), box.place(x, y + 0.8)]), "#eef4f5", 0.14);
         roof.line(makePath([box.place(x - 1, y + 0.4), box.place(x - 0.4, y - 0.5)]), "rgba(255, 255, 255, 0.7)", 0.2);
       });

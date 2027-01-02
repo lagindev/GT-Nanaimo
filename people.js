@@ -4,7 +4,7 @@
 
 // ---------- Settings: change these numbers and see what happens! ----------
 
-const PEDESTRIAN_COUNT = 40;  // the most people at one time (0 turns pedestrians off)
+const PEDESTRIAN_COUNT = 40;  // the most people at one time, by day (0 turns pedestrians off)
 const SEE_DISTANCE = 16;      // how far away they notice you driving at them, in metres
 const SLOWEST_REACTION = 0.9; // some people take this many seconds to react, and others are quicker
 const JUMP_SPEED = 5.5;       // how fast they jump aside, in metres per second
@@ -369,7 +369,8 @@ function wander(person, time) {
 // game.js calls this about 60 times a second.
 function updatePeople(time) {
   const tries = fillStreets ? 400 : 3;
-  for (let i = 0; i < tries && people.length < PEDESTRIAN_COUNT; i++) tryToAddPedestrian();
+  const most = Math.round(PEDESTRIAN_COUNT * crowdSize()); // fewer at night (daynight.js)
+  for (let i = 0; i < tries && people.length < most; i++) tryToAddPedestrian();
   fillStreets = false;
 
   rememberHorn(time);

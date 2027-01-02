@@ -105,6 +105,7 @@ function updateNear() {
 }
 setUpCrosswalks(); // crosswalks.js
 setUpBoats(); // boats.js
+setUpDockLamps(); // citylights.js
 updateNear();
 window.addEventListener("resize", updateNear);
 
@@ -137,6 +138,9 @@ window.addEventListener("keydown", function (event) {
   }
   if (event.code === "KeyT" && !event.repeat) {
     toggleTaxiJob(); // taxis.js
+  }
+  if (event.code === "KeyN" && !event.repeat) {
+    skipHours(); // daynight.js
   }
   if (event.code === "KeyM" && !event.repeat) {
     toggleMute();
@@ -509,6 +513,7 @@ function draw() {
   drawCrosswalks(); // crosswalks.js
   drawStopLines();
   drawRepairSpots();
+  drawDockLamps(); // citylights.js
   drawGasDocks(); // fuel.js
   drawMetroStops(); // metro.js
   drawTaxiStop(); // taxis.js
@@ -530,6 +535,7 @@ function draw() {
 
   drawLights();
   drawHelicopter(); // swat.js
+  drawNight(); // daynight.js
 
   // Names of buildings and parks.
   pen.font = "bold 2.2px system-ui, sans-serif";
@@ -767,6 +773,7 @@ function loop(now) {
     updateRepairs(time);
     updateWaves(time);
     updateHelicopter(time);
+    updateClock(time); // daynight.js
   }
   draw();
   drawMiniMap();
