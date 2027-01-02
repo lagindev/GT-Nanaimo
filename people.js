@@ -1,6 +1,6 @@
 // This file runs the pedestrians, and the drivers left behind when you take their vehicle.
 // They stay off the road, jump out of the way when you drive at them, and run from
-// police chases, explosions and burning vehicles.
+// police chases, explosions, burning vehicles and your horn.
 
 // ---------- Settings: change these numbers and see what happens! ----------
 
@@ -15,6 +15,7 @@ const HURRY_SPEED = 3;        // how fast they get off the road
 const FEAR_DISTANCE = 45;     // during a chase, they run from police cars closer than this, in metres
 const BLAST_FEAR = 60;        // they run from explosions closer than this, in metres (twice as far for tankers)
 const FIRE_FEAR = 30;         // the same, for vehicles that are on fire
+const HORN_FEAR = 20;         // the same, for your horn when you press H
 const SPRINT_SPEED = 6;       // how fast they run away (you run at 6.5)
 const PANIC_TIME = 3;         // seconds they keep running after the danger has gone
 const CARJACK_RUN = 20;       // how many metres a driver sprints after losing their vehicle
@@ -158,9 +159,17 @@ function jumpFrom(person, vehicle) {
 
 // ---------- Running from danger ----------
 
+// Even a quick honk is remembered for a moment, so people who react slowly still run.
+let hornTime = 0;
+
+function rememberHorn(time) {
+  hornTime = keys.KeyH && canUseHorn() ? SLOWEST_REACTION + 0.1 : Math.max(0, hornTime - time);
+}
+
 // List everything scary right now. "reach" is how close someone must be to run from it, in metres.
 function findDangers() {
   const dangers = [];
+  if (hornTime > 0) dangers.push({ x: player.x, y: player.y, reach: HORN_FEAR });
   if (isChasing()) {
     for (const car of responders.filter(isChaser)) dangers.push({ x: car.x, y: car.y, reach: FEAR_DISTANCE });
   }
@@ -354,6 +363,7 @@ function updatePeople(time) {
   for (let i = 0; i < tries && people.length < PEDESTRIAN_COUNT; i++) tryToAddPedestrian();
   fillStreets = false;
 
+  rememberHorn(time);
   const dangers = findDangers();
   for (const person of people) {
     watchForDanger(person, dangers, time);
