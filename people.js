@@ -34,14 +34,20 @@ function pickOne(list) {
 
 // walking.js calls this when the player takes a vehicle that had a driver. They run for it!
 function leaveDriverBehind(vehicle) {
+  if (vehicle.rider) letRiderOut(vehicle, true); // taxis.js
   const door = findDoor(vehicle);
   if (door === null) return;
   const away = Math.atan2(door.y - vehicle.y, door.x - vehicle.x);
   const driver = makePedestrian(door.x, door.y, away);
-  driver.fleeAngle = away;
-  driver.runLeft = CARJACK_RUN;
-  driver.scared = CARJACK_RUN / SPRINT_SPEED + 3; // a few extra seconds, in case something is in the way
+  scareOff(driver, away);
   people.push(driver);
+}
+
+// Make someone sprint away in this direction.
+function scareOff(person, away) {
+  person.fleeAngle = away;
+  person.runLeft = CARJACK_RUN;
+  person.scared = CARJACK_RUN / SPRINT_SPEED + 3; // a few extra seconds, in case something is in the way
 }
 
 function makePedestrian(x, y, angle) {
@@ -169,7 +175,7 @@ function rememberHorn(time) {
 // List everything scary right now. "reach" is how close someone must be to run from it, in metres.
 function findDangers() {
   const dangers = [];
-  if (hornTime > 0) dangers.push({ x: player.x, y: player.y, reach: HORN_FEAR });
+  if (hornTime > 0) dangers.push({ x: player.x, y: player.y, reach: HORN_FEAR, isHorn: true });
   if (isChasing()) {
     for (const car of responders.filter(isChaser)) dangers.push({ x: car.x, y: car.y, reach: FEAR_DISTANCE });
   }
@@ -187,7 +193,10 @@ function findDangers() {
 // Anyone close to danger gets scared and runs. Some people react sooner than others.
 function watchForDanger(person, dangers, time) {
   person.scared = Math.max(0, (person.scared || 0) - time);
-  const close = dangers.filter((danger) => Math.hypot(danger.x - person.x, danger.y - person.y) < danger.reach);
+  const close = dangers.filter(function (danger) {
+    if (danger.isHorn && person.isCustomer) return false; // They called you, so they don't mind (see taxis.js).
+    return Math.hypot(danger.x - person.x, danger.y - person.y) < danger.reach;
+  });
   person.seenDanger = close.length > 0 ? (person.seenDanger || 0) + time : 0;
   if (person.seenDanger > person.reaction) {
     person.fleeAngle = awayFrom(person, close);
@@ -368,7 +377,7 @@ function updatePeople(time) {
   for (const person of people) {
     watchForDanger(person, dangers, time);
     const { x, y } = person;
-    if (!jumpAside(person, time)) wander(person, time);
+    if (!jumpAside(person, time) && !meetTaxi(person, time)) wander(person, time);
     if (person.runLeft > 0) {
       // This driver just lost their vehicle. Have they run far enough?
       person.runLeft -= Math.hypot(person.x - x, person.y - y);
@@ -377,7 +386,7 @@ function updatePeople(time) {
   }
   dodgeResponders();
   countWalkers(); // crosswalks.js
-  people = people.filter((person) => distanceOffScreen(person.x, person.y) < 60);
+  people = people.filter((person) => person.isCustomer || distanceOffScreen(person.x, person.y) < 60);
 }
 
 // First responders never drive through anyone. This is for people who couldn't get away in time.

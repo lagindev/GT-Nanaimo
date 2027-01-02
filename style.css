@@ -20,6 +20,8 @@ canvas {
 #hint,
 #stamina,
 #gas,
+#taxi,
+#money,
 #muted,
 #menu-button {
   position: fixed;
@@ -97,9 +99,29 @@ canvas {
   cursor: pointer;
 }
 
+/* Your taxi job, and the money you've made. */
+#taxi {
+  bottom: 148px;
+  left: 50%;
+  transform: translateX(-50%);
+  background-color: #f7c31b;
+  color: #1c1c1c;
+  font-size: 18px;
+  font-weight: bold;
+  white-space: nowrap;
+}
+
+#money {
+  top: 16px;
+  right: 16px;
+  color: #8fe0a4;
+  font-size: 24px;
+  font-weight: bold;
+}
+
 /* Shows while the sound is off. */
 #muted {
-  top: 16px;
+  top: 76px;
   right: 16px;
   font-size: 14px;
 }

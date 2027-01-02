@@ -377,7 +377,7 @@ function pullOverOffset(road, lane) {
 function makeWay(vehicle, speed, time) {
   const pullOver = hearsSiren(vehicle);
   const road = vehicle.road;
-  const target = pullOver ? pullOverOffset(road, vehicle.lane) - laneOffset(road, vehicle.lane) : vehicle.passing ? vehicle.passing.shift : 0;
+  const target = pullOver ? pullOverOffset(road, vehicle.lane) - laneOffset(road, vehicle.lane) : vehicle.passing ? vehicle.passing.shift : curbShift(vehicle); // taxis.js
   if (pullOver || vehicle.passing || vehicle.speed > 0.5) {
     vehicle.shift = moveToward(vehicle.shift, target, 1.8 * time);
   }

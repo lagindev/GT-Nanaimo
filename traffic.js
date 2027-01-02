@@ -208,7 +208,9 @@ function tryToAddVehicle() {
     ending: false,
   };
 
-  if (Math.random() < TRUCK_SHARE) {
+  if (Math.random() < TAXI_SHARE) {
+    makeTaxi(vehicle); // taxis.js
+  } else if (Math.random() < TRUCK_SHARE) {
     const kind = pickWorkVehicle(WORK_VEHICLES.filter((choice) => !choice.bigRoads || road.w >= BIG_ROAD));
     if (kind) makeWorkVehicle(vehicle, kind);
   }
@@ -247,6 +249,7 @@ function resetTraffic() {
   people = [];
   fillStreets = true;
   stopRescue();
+  stopFires(); // fires.js
   stopChase();
   removeBarriers(); // barriers.js
   helicopter = null;
@@ -476,6 +479,7 @@ function driveVehicle(vehicle, time) {
   // Slow down for the player and for other traffic.
   if (splashTime <= 0) speed = Math.min(speed, safeSpeedBehind(vehicle, player));
   speed = passParked(vehicle, speed, time);
+  speed = driveTaxi(vehicle, speed, time); // taxis.js
   for (const block of concrete) speed = Math.min(speed, safeSpeedBehind(vehicle, block)); // barriers.js
   for (const person of everyoneOnFoot().concat(patients)) {
     if (person.onStreet !== false) speed = Math.min(speed, safeSpeedBehind(vehicle, person));
@@ -597,7 +601,7 @@ function drawVehicle(vehicle) {
   pen.translate(vehicle.x, vehicle.y);
   pen.rotate(vehicle.angle);
   if (vehicle.kind) {
-    vehicle.kind.draw(l, w, vehicle.color); // trucks.js
+    vehicle.kind.draw(l, w, vehicle.color, vehicle); // trucks.js and taxis.js
   } else {
     pen.fillStyle = vehicle.color;
     pen.fillRect(-l / 2, -w / 2, l, w);

@@ -47,14 +47,21 @@ function sendRescuer(call) {
   // If the start of the route has come into view, look for another one.
   let trail = call.trail;
   if (!trail || distanceOffScreen(trail[0].x, trail[0].y) < 10) trail = findWayTo(rescue.patient, 80) || trail;
-  if (!trail || trail.length < 4) return false;
-  const angle = Math.atan2(trail[3].y - trail[0].y, trail[3].x - trail[0].x);
-  const vehicle = newResponder(call.type, trail[0].x, trail[0].y, angle);
-  joinChase(vehicle, trail.slice());
-  vehicle.scene = { x: rescue.patient.x, y: rescue.patient.y, gap: call.gap };
-  responders.push(vehicle);
-  rescue.crews.push({ vehicle: vehicle, person: null, time: 0, arrived: false });
+  const crew = sendCrew(call.type, rescue.patient, call.gap, trail);
+  if (crew === null) return false;
+  rescue.crews.push(crew);
   return true;
+}
+
+// Send an ambulance or fire truck along this route. fires.js uses this too. The answer is null if there's no way there.
+function sendCrew(type, place, gap, trail) {
+  if (!trail || trail.length < 4) return null;
+  const angle = Math.atan2(trail[3].y - trail[0].y, trail[3].x - trail[0].x);
+  const vehicle = newResponder(type, trail[0].x, trail[0].y, angle);
+  joinChase(vehicle, trail.slice());
+  vehicle.scene = { x: place.x, y: place.y, gap: gap };
+  responders.push(vehicle);
+  return { vehicle: vehicle, person: null, time: 0, arrived: false };
 }
 
 // ---------- At the scene ----------
@@ -98,16 +105,20 @@ function goHome(crew) {
   crew.finished = true;
 }
 
+// The player took their vehicle! Now they have to walk.
+function loseTruck(crew) {
+  if (crew.person) {
+    crew.person.waiting = SHOCK_TIME;
+    people.push(crew.person);
+  }
+  crew.finished = true;
+}
+
 function updateCrew(crew, time) {
   const vehicle = crew.vehicle;
   crew.time += time;
   if (!responders.includes(vehicle)) {
-    // The player took their vehicle! Now they have to walk.
-    if (crew.person) {
-      crew.person.waiting = SHOCK_TIME;
-      people.push(crew.person);
-    }
-    crew.finished = true;
+    loseTruck(crew);
     return;
   }
   if (crew.person === null) {
@@ -177,8 +188,8 @@ function stopRescue() {
 
 // Paramedics and firefighters who are out of their vehicles.
 function crewOnFoot() {
-  if (rescue === null) return [];
-  return rescue.crews.filter((crew) => crew.person !== null).map((crew) => crew.person);
+  const crews = rescue === null ? fireCrews : rescue.crews.concat(fireCrews); // fires.js
+  return crews.filter((crew) => crew.person !== null).map((crew) => crew.person);
 }
 
 // ---------- Drawing ----------

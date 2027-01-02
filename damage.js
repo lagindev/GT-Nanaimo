@@ -64,7 +64,10 @@ function damageOther(vehicle, speed, other) {
   vehicle.hitWait = HIT_WAIT;
   if (isInstantBlast(vehicle, speed)) isNewHit = true;
   if (!isNewHit || Math.abs(speed) < HIT_SPEED) return;
-  const hits = Math.abs(speed) > FAST_CRASH ? OTHER_HITS * 2 : OTHER_HITS;
+  let hits = Math.abs(speed) > FAST_CRASH ? OTHER_HITS * 2 : OTHER_HITS;
+  // A crash sets it on fire first. It takes one more hit to blow it up. (Police cars don't get this extra chance.)
+  const hitsToFire = FIRE_HITS - (vehicle.hits || 0);
+  if (hitsToFire > 0 && !responders.includes(vehicle)) hits = Math.min(hits, hitsToFire);
   addHits(vehicle, isSwat(vehicle) ? Math.ceil(hits / SWAT_ARMOR) : hits, speed, other);
 }
 
@@ -84,6 +87,8 @@ function addHits(vehicle, count, speed, other) {
     if (blastSize(vehicle) > 1) vehicle.fuse *= TANKER_TIME;
     if (isInstant) vehicle.fuse = 0.01; // updateDamage blows it up a moment from now
     if (vehicle !== player && !parked.includes(vehicle)) abandon(vehicle);
+  } else if (vehicle.hits >= FIRE_HITS && traffic.includes(vehicle)) {
+    abandon(vehicle); // It's on fire! Nobody stays in that. (See fires.js for who puts it out.)
   }
 }
 
@@ -92,7 +97,7 @@ function loudnessAt(place) {
   return Math.max(0, 1 - Math.hypot(place.x - player.x, place.y - player.y) / 150);
 }
 
-// It's about to blow! Whoever is driving jumps out and leaves the vehicle behind.
+// It's on fire, or about to blow! Whoever is driving jumps out and leaves the vehicle behind.
 function abandon(vehicle) {
   const wasChasing = responders.includes(vehicle) && isPoliceChaser(vehicle);
   traffic = traffic.filter((other) => other !== vehicle);

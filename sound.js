@@ -472,6 +472,11 @@ function playFootstep(running) {
   playBurst("lowpass", pitch, 90, running ? 0.45 : 0.28, 0.08);
 }
 
+// The hiss of a fire hose.
+function playSpray(loudness) {
+  if (loudness > 0) playBurst("bandpass", 3200, 2200, 0.35 * loudness, 0.5);
+}
+
 // A cartoon "splat!"
 function playSquish() {
   playBurst("lowpass", 900, 70, 1.4, 0.25);
@@ -553,6 +558,13 @@ function playFixing(number) {
 function playAllDone() {
   playNote("sine", 880, 0, 0.35, 0.3);
   playNote("sine", 1320, 0.16, 0.6, 0.3);
+}
+
+// "Cha-ching!" when a taxi passenger pays you.
+function playCash() {
+  playBurst("highpass", 3000, 5000, 0.25, 0.08);
+  playNote("triangle", 1568, 0.08, 0.25, 0.3);
+  playNote("triangle", 2093, 0.18, 0.7, 0.35);
 }
 
 // Play one note that fades away. "wait" is how many seconds until it starts.

@@ -1,4 +1,5 @@
 // This file runs the repair shops, and the arrow that guides you to the nearest one.
+// The arrow also shows taxi drivers where to go (see taxis.js).
 
 // ---------- Settings: change these numbers and see what happens! ----------
 
@@ -86,40 +87,42 @@ function makeShop(name) {
   };
 }
 
-// For every point on every street: how far is the nearest shop by road, and which point comes next?
-// We start at the shops and spread out along the streets, one point at a time.
-const wayToShop = new Map();
+let waysToShops;              // game.js fills this in by calling setUpShops
 
-function findWaysToShops() {
+// For every point on every street: how far is the nearest of these places by road, and which point comes next?
+// We start at the places and spread out along the streets, one point at a time, up to "farthest" metres.
+function findWays(places, farthest = Infinity) {
+  const ways = new Map();
   const toVisit = [];
   function look(road, i, next, shop) {
     const x = road.p[i * 2];
     const y = road.p[i * 2 + 1];
     const name = pointName(road, i);
     const far = next.far + Math.hypot(x - next.x, y - next.y);
-    const known = wayToShop.get(name);
-    if (known && known.far <= far) return; // We already know a shorter way.
-    wayToShop.set(name, { x, y, far, next, shop });
+    const known = ways.get(name);
+    if (far > farthest || (known && known.far <= far)) return; // It's too far, or we already know a shorter way.
+    ways.set(name, { x, y, far, next, shop });
     toVisit.push(name);
   }
-  for (const shop of shops) {
+  for (const shop of places) {
     const end = { x: shop.roadX, y: shop.roadY, far: 0, next: null };
     look(shop.road, shop.i, end, shop);
     if (!shop.road.one) look(shop.road, shop.i + 1, end, shop);
   }
   for (let v = 0; v < toVisit.length; v++) {
-    const place = wayToShop.get(toVisit[v]);
+    const place = ways.get(toVisit[v]);
     for (const { road, i } of junctions.get(toVisit[v])) {
       if (i > 0) look(road, i - 1, place, place.shop);
       if (i < road.p.length / 2 - 1 && !road.one) look(road, i + 1, place, place.shop); // Never the wrong way!
     }
   }
+  return ways;
 }
 
 // game.js calls this once, when the map is ready.
 function setUpShops() {
   shops = REPAIR_SHOPS.map(makeShop).filter((shop) => shop !== null);
-  findWaysToShops();
+  waysToShops = findWays(shops);
 }
 
 // Every piece of street within 30 metres, or just the nearest one if there aren't any that close.
@@ -143,11 +146,11 @@ function findStreetsNear(place) {
   return nearest ? [nearest] : [];
 }
 
-// Work out which shop to go to, and which way to point the arrow.
-function findGuide() {
-  // Close to a shop? Then point straight at it.
-  let closest = shops[0];
-  for (const shop of shops) {
+// Work out which of these places to go to, and which way to point the arrow. "ways" comes from findWays.
+function findGuide(places, ways) {
+  // Close to one? Then point straight at it.
+  let closest = places[0];
+  for (const shop of places) {
     if (Math.hypot(shop.x - player.x, shop.y - player.y) < Math.hypot(closest.x - player.x, closest.y - player.y)) closest = shop;
   }
   const straight = Math.hypot(closest.x - player.x, closest.y - player.y);
@@ -161,7 +164,7 @@ function findGuide() {
   for (const street of findStreetsNear(player)) {
     if (street.road === closest.road && street.i === closest.i) return direct;
     for (const i of street.road.one ? [street.i + 1] : [street.i, street.i + 1]) {
-      const place = wayToShop.get(pointName(street.road, i));
+      const place = ways.get(pointName(street.road, i));
       if (!place) continue;
       const far = place.far + Math.hypot(place.x - street.x, place.y - street.y);
       const score = far + street.distance * 3; // It's better to stay on the street we're on.
@@ -188,6 +191,7 @@ function findGuide() {
   const share = Math.min(1, left / length);
   return {
     shop,
+    isRoute: true, // we found a way along the streets
     far: best.far,
     x: route[i].x + (route[i + 1].x - route[i].x) * share,
     y: route[i].y + (route[i + 1].y - route[i].y) * share,
@@ -208,13 +212,14 @@ function updateRepairs(time) {
   const canDrive = !player.onFoot && !player.isWreck && !isGameOver() && splashTime <= 0;
   const hits = player.hits || 0;
 
-  // The arrow appears when the vehicle starts to smoke.
+  // The arrow appears when the vehicle starts to smoke, or when you have a taxi job.
   nextGuideIn -= time;
-  if (!canDrive || hits < SMOKE_HITS || player.fuse > 0) {
+  const job = taxiGoal(); // taxis.js
+  if (!canDrive || (hits < SMOKE_HITS && !job) || player.fuse > 0) {
     guide = null;
     nextGuideIn = 0;
   } else if (nextGuideIn <= 0) {
-    guide = findGuide();
+    guide = job ? findGuide([job.stop], job.ways) : findGuide(shops, waysToShops);
     nextGuideIn = 0.2;
   }
 
@@ -250,11 +255,20 @@ function damageHint() {
   if (isInDanger()) return "It's going to blow! RUN!";
   if (fixingTime > 0) return "Fixing... " + Math.min(99, Math.floor((fixingTime / FIX_TIME) * 100)) + "%";
   if (!player.onFoot && player.hits > 0 && shopHere()) return "Stop here to get fixed";
-  if (guide) {
-    const far = guide.far < 1000 ? Math.round(guide.far / 10) * 10 + " m" : (guide.far / 1000).toFixed(1) + " km";
-    return (player.hits >= FIRE_HITS ? "One more hit and it blows! " : "") + "Follow the arrow to " + guide.shop.name + " (" + far + ")";
+  if (taxiGoal() && player.hits >= SMOKE_HITS) return "Your taxi needs fixing! Press T to stop work and find a repair shop";
+  if (guide && !taxiGoal()) {
+    return (player.hits >= FIRE_HITS ? "One more hit and it blows! " : "") + "Follow the arrow to " + guide.shop.name + " (" + distanceText(guide.far) + ")";
   }
   return "";
+}
+
+function distanceText(metres) {
+  return metres < 1000 ? Math.round(metres / 10) * 10 + " m" : (metres / 1000).toFixed(1) + " km";
+}
+
+// The arrow hides once you reach the shop. Taxi drivers don't care about shops, so theirs stays.
+function isGuideShown() {
+  return guide !== null && (taxiGoal() !== null || shopHere() === null);
 }
 
 // ---------- Drawing ----------
@@ -281,7 +295,7 @@ function drawRepairSpots() {
 
 // A big arrow beside the vehicle. It's drawn in pixels, so it stays the same size at every zoom.
 function drawGuide() {
-  if (!guide || shopHere()) return;
+  if (!isGuideShown()) return;
   const angle = Math.atan2(guide.y - player.y, guide.x - player.x);
   pen.save();
   pen.setTransform(1, 0, 0, 1, canvas.width / 2, canvas.height / 2);
@@ -301,7 +315,7 @@ function drawGuide() {
 
 // Show the way and the shop on the mini-map. If the shop is too far away, its mark waits at the edge.
 function drawGuideOnMiniMap() {
-  if (!guide || shopHere()) return;
+  if (!isGuideShown()) return;
   const scale = MINI_SIZE / MINI_RANGE;
   const middle = MINI_SIZE / 2;
   miniPen.strokeStyle = "#2f7fe0";

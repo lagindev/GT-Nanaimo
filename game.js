@@ -135,6 +135,9 @@ window.addEventListener("keydown", function (event) {
   if (event.code === "KeyL" && !event.repeat) {
     toggleLights(); // emergency.js
   }
+  if (event.code === "KeyT" && !event.repeat) {
+    toggleTaxiJob(); // taxis.js
+  }
   if (event.code === "KeyM" && !event.repeat) {
     toggleMute();
   }
@@ -508,6 +511,7 @@ function draw() {
   drawRepairSpots();
   drawGasDocks(); // fuel.js
   drawMetroStops(); // metro.js
+  drawTaxiStop(); // taxis.js
   drawBushes(); // trees.js
   drawBarriers(); // barriers.js
   drawTraffic();
@@ -515,6 +519,7 @@ function draw() {
   responders.forEach(drawVehicle);
   if (player.isBoat) drawBoat(player);
   else if (!player.onFoot && splashTime <= 0) drawVehicle(player);
+  drawHoses(); // fires.js
   drawPeople();
   drawTrees(); // trees.js
   drawSmoke();
@@ -554,6 +559,7 @@ function draw() {
     pen.fillText("SPLASH!", 0, -40);
   }
   drawMetroSigns(); // metro.js
+  drawTaxiCall(); // taxis.js
   drawGuide();
   drawSpeech(); // boats.js
   drawRide(); // metro.js
@@ -755,7 +761,9 @@ function loop(now) {
     updateParked(time);
     updatePeople(time);
     updateRescue(time);
+    updateFires(time);
     updateDamage(time);
+    updateTaxis(time);
     updateRepairs(time);
     updateWaves(time);
     updateHelicopter(time);

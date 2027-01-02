@@ -19,6 +19,8 @@
   <div id="stamina" hidden>Stamina <div id="stamina-track"><div id="stamina-bar"></div></div></div>
   <div id="gas" hidden>Gas <div id="gas-track"><div id="gas-bar"></div></div> <span id="gas-text"></span></div>
   <div id="metro-sign" role="alert" hidden><strong>Shutdown for security</strong>The Metro is closed while you have 5 stars.</div>
+  <div id="taxi" role="status" hidden></div>
+  <div id="money" hidden></div>
   <div id="muted" role="status" hidden>🔇 Muted · M to unmute</div>
   <canvas id="minimap"></canvas>
   <button id="menu-button">Arrow keys to drive · E to get out · Esc for menu</button>
@@ -50,6 +52,7 @@
         <tr><th>Run (on foot)</th><td><kbd>Shift</kbd></td></tr>
         <tr><th>Walk any way (on foot)</th><td>Hold the mouse</td></tr>
         <tr><th>Swim (for up to a minute)</th><td>Walk into the water</td></tr>
+        <tr><th>Start or stop taxi work</th><td><kbd>T</kbd></td></tr>
         <tr><th>Hide from the police</th><td>Get out of sight</td></tr>
         <tr><th>Start again at the Bastion</th><td><kbd>R</kbd></td></tr>
         <tr><th>Mute or unmute</th><td><kbd>M</kbd></td></tr>
@@ -97,6 +100,7 @@
   <script src="hiding.js"></script>
   <script src="people.js"></script>
   <script src="rescue.js"></script>
+  <script src="fires.js"></script>
   <script src="damage.js"></script>
   <script src="repairs.js"></script>
   <script src="lots.js"></script>
@@ -111,6 +115,7 @@
   <script src="fuel.js"></script>
   <script src="metro.js"></script>
   <script src="stations.js"></script>
+  <script src="taxis.js"></script>
   <script src="game.js"></script>
 </body>
 </html>

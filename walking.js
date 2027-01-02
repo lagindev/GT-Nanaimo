@@ -284,7 +284,7 @@ function showHint() {
   } else if (stopHere(ride)) {
     hint = "Press E to take the Metro"; // metro.js
   } else if (ride) {
-    hint = ride.isBoat ? "Press E to take the " + ride.kind.name : isSwat(ride) ? "Press E to take the SWAT truck (5 stars!)" : isPoliceCar(ride) ? "Press E to take the police car (5 stars!)" : "Press E to get in";
+    hint = ride.isBoat ? "Press E to take the " + ride.kind.name : isSwat(ride) ? "Press E to take the SWAT truck (5 stars!)" : isPoliceCar(ride) ? "Press E to take the police car (5 stars!)" : isTaxi(ride) ? "Press E to take the taxi" : "Press E to get in";
   } else if (gasHint() !== "") {
     hint = gasHint(); // fuel.js
   } else if (player.isBoat && canClimbOut && caughtTime <= 0) {
@@ -294,6 +294,8 @@ function showHint() {
   } else if (caughtTime > 0) {
     // The player has stopped too close to the police.
     hint = player.onFoot ? "You're about to be busted! Run!" : "You're about to be busted! Drive away, or press E and run!";
+  } else if (hint === "") {
+    hint = taxiHint(); // taxis.js
   }
   hintBox.hidden = hint === "" || trip !== null || isGameOver();
   hintBox.textContent = hint;
@@ -377,7 +379,10 @@ function drawPerson(person, shirt, hat) {
 
 function drawPeople() {
   patients.forEach(drawPatient);
-  for (const person of people.concat(crewOnFoot())) drawPerson(person, person.shirt, person.hair);
+  for (const person of people.concat(crewOnFoot())) {
+    drawPerson(person, person.shirt, person.hair);
+    if (person.taxi || person.isCustomer) drawWave(person); // taxis.js
+  }
   for (const officer of officers) drawPerson(officer, officer.isSwat ? "#14181b" : "#1f3f7a", officer.isSwat ? "#3b444b" : "#101a2b");
   if (isSwimming()) drawSwimmer(); // swimming.js
   else if (player.onFoot) drawPerson(player, SHIRT_COLOR, "#5a3a22");
