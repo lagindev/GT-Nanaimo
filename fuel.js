@@ -10,9 +10,9 @@ const LOW_GAS = 60;           // the bar turns red when this many seconds are le
 const GAS_IS_LOW = "I'm running low on gas!";
 const GAS_IS_GONE = "I'm out of gas!";
 
-// x and y are where you stop your boat. The pump stands on the dock beside it.
+// x and y are where you stop your boat. The pump stands beside it, on the dock or inside the gas station.
 const GAS_DOCKS = [
-  { x: 432, y: 22.8, pumpX: 427.9, pumpY: 19.9 },         // downtown
+  { x: 442.5, y: -115.5, pumpX: 446.4, pumpY: -112.4 },   // Retro-Canada Gas, at the downtown marina
   { x: 320.6, y: -399.6, pumpX: 322.7, pumpY: -395 },     // Front Street
   { x: -126.1, y: -1223.9, pumpX: -124.7, pumpY: -1219.1 }, // Townsite Road
   { x: -351.6, y: -1736.3, pumpX: -351.7, pumpY: -1731.3 }, // Stewart Avenue, south
