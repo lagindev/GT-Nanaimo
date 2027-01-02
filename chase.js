@@ -680,10 +680,11 @@ function driveChase(responder, time) {
 // ---------- Calling for backup ----------
 
 // Which piece of road is closest to a place? The answer is null if it's farther than "reach".
-function findNearestRoad(place, reach) {
+// It skips driveways and parking lot lanes, unless "useLanes" is true.
+function findNearestRoad(place, reach, useLanes = false) {
   let nearest = null;
   for (const road of near.roads) {
-    if (!road.kmh) continue;
+    if (!road.kmh && !useLanes) continue;
     for (let i = 0; i < road.p.length / 2 - 1; i++) {
       const step = makeStep(road, i, i + 1);
       const length = Math.hypot(step.endX - step.x, step.endY - step.y);

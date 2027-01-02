@@ -13,6 +13,7 @@ const FIRE_GIVE_UP = 60;      // seconds before a crew that can't reach the fire
 
 let fireCrews = [];           // each one is a truck, its firefighter, and the vehicle they're helping
 let nextFireCallIn = 0;
+let fireRoads = null;         // which roads connect, including driveways and parking lot lanes
 
 // Is this vehicle burning, and standing still? One that's about to blow is too dangerous to go near.
 function isOnFire(vehicle) {
@@ -24,9 +25,53 @@ function isBeingHelped(vehicle) {
   return fireCrews.some((crew) => crew.fire === vehicle);
 }
 
+// ---------- Finding the way ----------
+
+// traffic.js only knows how the public streets connect. Fire trucks can use driveways and parking lots too.
+function findFireRoads() {
+  const links = new Map();
+  for (const road of MAP.roads) {
+    for (let i = 0; i < road.p.length / 2; i++) {
+      const name = pointName(road, i);
+      if (!links.has(name)) links.set(name, []);
+      links.get(name).push({ road, i });
+    }
+  }
+  return links;
+}
+
+// Find a way to a fire, starting just off the screen. The answer is a list of points, or null if there's no way there.
+function findWayToFire(fire) {
+  if (fireRoads === null) fireRoads = findFireRoads();
+  // Try the closest lane first. If it isn't joined to anything, use the closest street.
+  for (const useLanes of [true, false]) {
+    const end = findNearestRoad(fire, 200, useLanes); // chase.js
+    if (!end) continue;
+    const ways = findWays([{ road: end.road, i: end.i, roadX: end.x, roadY: end.y }], 700, fireRoads); // repairs.js
+    const starts = [];
+    for (const [name, place] of ways) {
+      const off = distanceOffScreen(place.x, place.y);
+      if (off < 12 || off > 120 || place.far < 30 || !junctions.has(name)) continue; // They come from a real street.
+      if (allVehicles().some((vehicle) => Math.hypot(vehicle.x - place.x, vehicle.y - place.y) < 12)) continue;
+      starts.push(place);
+    }
+    if (starts.length === 0) continue;
+    const shortest = Math.min(...starts.map((place) => place.far));
+    const trail = markPoints(pickOne(starts.filter((place) => place.far < shortest + 100)));
+    trail.push({ x: fire.x, y: fire.y });
+    return trail;
+  }
+  return null;
+}
+
+// ---------- Fighting a fire ----------
+
 function callFireTruck(fire) {
-  const crew = sendCrew(RESPONDER_TYPES[2], fire, FIRE_TRUCK_GAP, findWayTo(fire, 80)); // rescue.js
-  if (crew === null) return;
+  const crew = sendCrew(RESPONDER_TYPES[2], fire, FIRE_TRUCK_GAP, findWayToFire(fire)); // rescue.js
+  if (crew === null) {
+    fire.burnTime = 0; // There's no way there right now, so let the other fires go first.
+    return;
+  }
   crew.vehicle.fightsFires = true;
   startOnFire(crew, fire);
   fireCrews.push(crew);
@@ -67,6 +112,7 @@ function updateFireCrew(crew, time) {
 
   // Still in the truck?
   if (person === null) {
+    if (crew.time > FIRE_GIVE_UP) fire.burnTime = 0; // Back of the line.
     if (!isHere || crew.time > FIRE_GIVE_UP) goHome(crew);
     else if (isParkedAtFire(vehicle)) {
       letCrewOut(crew);
@@ -75,6 +121,7 @@ function updateFireCrew(crew, time) {
     return;
   }
 
+  if (isHere && !crew.returning && crew.time > FIRE_GIVE_UP) fire.burnTime = 0;
   // Finished? Then help with another fire close by, or go back to the truck.
   if (!crew.returning && (!isHere || crew.time > FIRE_GIVE_UP)) {
     const next = allVehicles().find((other) => other !== fire && isOnFire(other) && !isBeingHelped(other) && Math.hypot(other.x - vehicle.x, other.y - vehicle.y) < 35);

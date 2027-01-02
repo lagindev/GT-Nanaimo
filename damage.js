@@ -13,6 +13,7 @@ const SMOKE_HITS = 7;         // it smokes from this many hits (and the repair a
 const FIRE_HITS = 9;          // it's on fire from this many hits
 const HIT_SPEED = 4;          // crashes slower than this don't count (4 is about 14 km/h)
 const HIT_WAIT = 1;           // seconds without a crash before the next one counts
+const SAFE_FIRE_TIME = 5;     // seconds after catching fire when crashes can't blow it up (explosions still can)
 const BLOW_UP_TIME = 3;       // how many seconds you have to get out
 const OTHER_BLOW_UP_TIME = 1.5; // the same, for vehicles you're not driving
 const BLAST_DISTANCE = 8;     // how far away you must be to survive, in metres
@@ -52,6 +53,7 @@ function isInstantBlast(vehicle, speed) {
 function damagePlayer(speed, other) {
   let isNewHit = !(player.hitWait > 0);
   player.hitWait = HIT_WAIT; // Scraping along a wall is only one hit.
+  if (player.safeFire > 0) isNewHit = false; // It only just caught fire.
   if (isInstantBlast(player, speed)) isNewHit = true;
   if (!isNewHit || Math.abs(speed) < HIT_SPEED) return;
 
@@ -62,12 +64,10 @@ function damagePlayer(speed, other) {
 function damageOther(vehicle, speed, other) {
   let isNewHit = !(vehicle.hitWait > 0);
   vehicle.hitWait = HIT_WAIT;
+  if (vehicle.safeFire > 0) isNewHit = false;
   if (isInstantBlast(vehicle, speed)) isNewHit = true;
   if (!isNewHit || Math.abs(speed) < HIT_SPEED) return;
-  let hits = Math.abs(speed) > FAST_CRASH ? OTHER_HITS * 2 : OTHER_HITS;
-  // A crash sets it on fire first. It takes one more hit to blow it up. (Police cars don't get this extra chance.)
-  const hitsToFire = FIRE_HITS - (vehicle.hits || 0);
-  if (hitsToFire > 0 && !responders.includes(vehicle)) hits = Math.min(hits, hitsToFire);
+  const hits = Math.abs(speed) > FAST_CRASH ? OTHER_HITS * 2 : OTHER_HITS;
   addHits(vehicle, isSwat(vehicle) ? Math.ceil(hits / SWAT_ARMOR) : hits, speed, other);
 }
 
@@ -79,7 +79,12 @@ function addHits(vehicle, count, speed, other) {
     return;
   }
   if (isInstant) count = MOST_HITS;
-  vehicle.hits = Math.min(MOST_HITS, (vehicle.hits || 0) + count);
+  // Everything catches fire before it blows up, which gives the fire trucks a chance (see fires.js).
+  // Only a tanker is strong enough to skip that. A car that's already burning blows up with one more hit.
+  const isBurning = vehicle.hits >= FIRE_HITS;
+  const most = isBurning || count >= MOST_HITS ? MOST_HITS : FIRE_HITS;
+  vehicle.hits = Math.min(most, (vehicle.hits || 0) + count);
+  if (!isBurning && vehicle.hits === FIRE_HITS) vehicle.safeFire = SAFE_FIRE_TIME;
   addDent(vehicle, speed, other);
   if (vehicle.hits >= ROUGH_HITS) playGlass(loudnessAt(vehicle));
   if (vehicle.hits >= MOST_HITS) {
@@ -87,8 +92,8 @@ function addHits(vehicle, count, speed, other) {
     if (blastSize(vehicle) > 1) vehicle.fuse *= TANKER_TIME;
     if (isInstant) vehicle.fuse = 0.01; // updateDamage blows it up a moment from now
     if (vehicle !== player && !parked.includes(vehicle)) abandon(vehicle);
-  } else if (vehicle.hits >= FIRE_HITS && traffic.includes(vehicle)) {
-    abandon(vehicle); // It's on fire! Nobody stays in that. (See fires.js for who puts it out.)
+  } else if (vehicle.hits >= FIRE_HITS && vehicle !== player && !parked.includes(vehicle)) {
+    abandon(vehicle); // It's on fire! Nobody stays in that, not even the police.
   }
 }
 
@@ -140,6 +145,7 @@ function repairVehicle(vehicle) {
   vehicle.hits = 0;
   vehicle.dents = [];
   vehicle.hitWait = 0;
+  vehicle.safeFire = 0;
   vehicle.fuse = 0;
 }
 
@@ -242,6 +248,7 @@ function updateDamage(time) {
 
   for (const vehicle of vehicles) {
     vehicle.hitWait = Math.max(0, (vehicle.hitWait || 0) - time);
+    vehicle.safeFire = Math.max(0, (vehicle.safeFire || 0) - time);
     vehicle.smokeTime = Math.max(0, (vehicle.smokeTime || 0) - time);
     const isSmoking = vehicle.isWreck ? vehicle.smokeTime > 0 : vehicle.hits >= SMOKE_HITS;
     if (isPuffTime && isSmoking && splashTime <= 0) addPuff(vehicle);

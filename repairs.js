@@ -91,7 +91,8 @@ let waysToShops;              // game.js fills this in by calling setUpShops
 
 // For every point on every street: how far is the nearest of these places by road, and which point comes next?
 // We start at the places and spread out along the streets, one point at a time, up to "farthest" metres.
-function findWays(places, farthest = Infinity) {
+// "links" says which roads connect. It's the public streets, unless you pass something else (see fires.js).
+function findWays(places, farthest = Infinity, links = junctions) {
   const ways = new Map();
   const toVisit = [];
   function look(road, i, next, shop) {
@@ -111,7 +112,7 @@ function findWays(places, farthest = Infinity) {
   }
   for (let v = 0; v < toVisit.length; v++) {
     const place = ways.get(toVisit[v]);
-    for (const { road, i } of junctions.get(toVisit[v])) {
+    for (const { road, i } of links.get(toVisit[v])) {
       if (i > 0) look(road, i - 1, place, place.shop);
       if (i < road.p.length / 2 - 1 && !road.one) look(road, i + 1, place, place.shop); // Never the wrong way!
     }
