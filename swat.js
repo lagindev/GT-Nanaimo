@@ -1,9 +1,11 @@
 // This file calls in the SWAT team and a police helicopter when a chase gets really out of hand.
-// It secretly counts the pedestrians you squish during a chase. They leave when the chase is over.
+// Two things bring them in at 5 stars: squishing too many pedestrians (it secretly counts them),
+// or keeping the chase going for too long. They leave when the chase is over.
 
 // ---------- Settings: change these numbers and see what happens! ----------
 
 const SWAT_AFTER = 15;        // squish more than this many people in one chase and they're called in
+const SWAT_TIME = 40;         // they're also called in after this many seconds at 5 stars
 const SWAT_TRUCKS = 3;        // how many SWAT trucks come, as well as the police cars
 const SWAT_ARMOR = 2;         // crashes do this many times less damage to a SWAT truck
 const SWAT_EVERY = 2;         // seconds between one SWAT truck setting out and the next
@@ -15,6 +17,7 @@ const HELI_VOLUME = 0.5;      // 0 is silent
 const SWAT_TYPE = { name: "police", isSwat: true, length: 6.8, width: 2.5, color: "#23292e", stripe: "#3b444b", lights: ["#ff2a2a", "#2a6bff"] };
 
 let squishCount = 0;     // people squished during this chase
+let fiveStarTime = 0;    // how many seconds this chase has been at 5 stars
 let swatCalled = false;
 let nextSwatIn = 0;
 let swatDamage = [];     // the damage on SWAT trucks that lost you, for when they catch up again
@@ -29,7 +32,11 @@ function isSwat(vehicle) {
 // rescue.js calls this each time you squish someone, after your stars go up.
 function countSquish() {
   squishCount = squishCount + 1;
-  if (swatCalled || squishCount <= SWAT_AFTER || wantedLevel < MAX_WANTED) return;
+  if (squishCount > SWAT_AFTER && wantedLevel === MAX_WANTED) callSwat();
+}
+
+function callSwat() {
+  if (swatCalled) return;
   swatCalled = true;
   nextSwatIn = SWAT_EVERY;
   if (helicopter === null) helicopter = makeHelicopter();
@@ -39,6 +46,7 @@ function countSquish() {
 // chase.js calls this when a chase ends. The trucks drive home with the police cars.
 function endSwat() {
   squishCount = 0;
+  fiveStarTime = 0;
   swatCalled = false;
   swatDamage = [];
   if (helicopter) helicopter.leaving = true;
@@ -47,6 +55,8 @@ function endSwat() {
 // chase.js calls this about 60 times a second during a chase.
 // If a truck blows up or loses you, another one comes.
 function updateSwat(time) {
+  fiveStarTime = wantedLevel === MAX_WANTED ? fiveStarTime + time : 0;
+  if (fiveStarTime > SWAT_TIME) callSwat();
   if (!swatCalled || splashTime > 0) return;
   nextSwatIn -= time;
   if (nextSwatIn > 0) return;
