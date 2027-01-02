@@ -146,6 +146,8 @@ function smoothPoint(path, at) {
 
 // The front follows the lane, and the back is pulled along behind it, like a real vehicle.
 function placeVehicle(vehicle) {
+  const knock = vehicle.knock || { x: 0, y: 0, turn: 0 }; // how far a crash knocked it from its lane (ramming.js)
+  const laneAngle = vehicle.angle - knock.turn;
   const front = smoothPoint(vehicle.path, vehicle.along);
   if (vehicle.shift !== 0) {
     // Move sideways, at a right angle to the lane.
@@ -156,13 +158,14 @@ function placeVehicle(vehicle) {
     front.y += ((ahead.x - behind.x) / length) * vehicle.shift;
   }
   const wheelbase = vehicle.length * 0.6;
-  const backX = vehicle.frontX - Math.cos(vehicle.angle) * wheelbase;
-  const backY = vehicle.frontY - Math.sin(vehicle.angle) * wheelbase;
-  vehicle.angle = Math.atan2(front.y - backY, front.x - backX);
+  const backX = vehicle.frontX - Math.cos(laneAngle) * wheelbase;
+  const backY = vehicle.frontY - Math.sin(laneAngle) * wheelbase;
+  const angle = Math.atan2(front.y - backY, front.x - backX);
   vehicle.frontX = front.x;
   vehicle.frontY = front.y;
-  vehicle.x = front.x - Math.cos(vehicle.angle) * wheelbase * 0.5;
-  vehicle.y = front.y - Math.sin(vehicle.angle) * wheelbase * 0.5;
+  vehicle.x = front.x - Math.cos(angle) * wheelbase * 0.5 + knock.x;
+  vehicle.y = front.y - Math.sin(angle) * wheelbase * 0.5 + knock.y;
+  vehicle.angle = angle + knock.turn;
 }
 
 // ---------- Adding and removing vehicles ----------
@@ -548,6 +551,8 @@ function driveVehicle(vehicle, time) {
     } else {
       vehicle.squeezeWait = 0;
     }
+  } else {
+    returnToLane(vehicle, time); // ramming.js
   }
 }
 

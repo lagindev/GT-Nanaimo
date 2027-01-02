@@ -405,6 +405,7 @@ function update(time) {
     playCrash(Math.abs(player.speed));
     damagePlayer(player.speed, hitVehicle);
     if (hitVehicle) damageOther(hitVehicle, player.speed, player);
+    if (hitVehicle && !canRam(player)) smallShove(hitVehicle, { ...player, ...before }, player.speed); // ramming.js
     // Go back to where we were and bounce a little.
     player.x = before.x;
     player.y = before.y;

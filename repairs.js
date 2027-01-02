@@ -4,6 +4,7 @@
 // ---------- Settings: change these numbers and see what happens! ----------
 
 const FIX_TIME = 4;           // how many seconds a repair takes
+const REPAIR_PRICE = 5;       // how many dollars it costs to fix each point of damage (0 is free)
 const FIX_DISTANCE = 6;       // how close to the middle of the repair spot you must park, in metres
 const ARROW_LOOK_AHEAD = 40;  // the arrow points this far along the road, in metres
 
@@ -207,6 +208,27 @@ function findGuide(places, ways) {
   };
 }
 
+// ---------- Paying ----------
+
+// How many points of damage can you pay to fix? If you can't afford them all, the shop fixes some of them.
+function pointsToFix() {
+  const hits = player.hits || 0;
+  return REPAIR_PRICE > 0 ? Math.min(hits, Math.floor(money / REPAIR_PRICE)) : hits;
+}
+
+// The repair is finished, so pay for it.
+function payForRepair() {
+  const points = pointsToFix();
+  const hitsLeft = player.hits - points;
+  const dentsLeft = player.dents.slice(0, hitsLeft);
+  repairVehicle(player); // damage.js
+  player.hits = hitsLeft;
+  player.dents = dentsLeft;
+  money -= points * REPAIR_PRICE; // taxis.js
+  const bill = "You paid $" + points * REPAIR_PRICE;
+  showNews(hitsLeft > 0 ? bill + ", but couldn't afford to fix everything" : bill + " for repairs");
+}
+
 // ---------- Every moment ----------
 
 // Which shop is the player parked at? The answer is null if there isn't one.
@@ -223,7 +245,7 @@ function updateRepairs(time) {
   // The arrow appears when the vehicle starts to smoke, or when you have a taxi job.
   nextGuideIn -= time;
   const job = taxiGoal(); // taxis.js
-  if (!canDrive || (hits < SMOKE_HITS && !job) || player.fuse > 0) {
+  if (!canDrive || (!job && (hits < SMOKE_HITS || pointsToFix() === 0)) || player.fuse > 0) {
     guide = null;
     nextGuideIn = 0;
   } else if (nextGuideIn <= 0) {
@@ -232,7 +254,7 @@ function updateRepairs(time) {
   }
 
   // Park on the repair spot to get fixed. Driving off stops the repair.
-  const isFixing = canDrive && hits > 0 && !(player.fuse > 0) && Math.abs(player.speed) < 0.5 && shopHere() !== null;
+  const isFixing = canDrive && pointsToFix() > 0 && !(player.fuse > 0) && Math.abs(player.speed) < 0.5 && shopHere() !== null;
   if (!isFixing) {
     fixingTime = 0;
     return;
@@ -243,7 +265,7 @@ function updateRepairs(time) {
   const sound = Math.floor(fixingTime / 0.5);
   if (before === 0 || sound > Math.floor(before / 0.5)) playFixing(sound);
   if (fixingTime >= FIX_TIME) {
-    repairVehicle(player);
+    payForRepair();
     guide = null;
     fixingTime = 0;
     playAllDone();
@@ -262,10 +284,17 @@ function damageHint() {
   if (player.fuse > 0) return "It's going to blow! Stop, press E and RUN! " + Math.ceil(player.fuse);
   if (isInDanger()) return "It's going to blow! RUN!";
   if (fixingTime > 0) return "Fixing... " + Math.min(99, Math.floor((fixingTime / FIX_TIME) * 100)) + "%";
-  if (!player.onFoot && player.hits > 0 && shopHere()) return "Stop here to get fixed";
+  const price = pointsToFix() * REPAIR_PRICE;
+  if (!player.onFoot && player.hits > 0 && shopHere()) {
+    if (pointsToFix() === 0) return "You need $" + REPAIR_PRICE + " to get anything fixed here";
+    return (pointsToFix() < player.hits ? "Stop here to fix some of the damage ($" : "Stop here to get fixed ($") + price + ")";
+  }
+  if (!player.onFoot && player.hits >= SMOKE_HITS && pointsToFix() === 0) {
+    return "You can't afford repairs! " + (isTaxi(player) ? "Finish a ride to earn some money" : "Find a taxi to earn some money");
+  }
   if (taxiGoal() && player.hits >= SMOKE_HITS) return "Your taxi needs fixing! Press T to stop work and find a repair shop";
   if (guide && !taxiGoal()) {
-    return (player.hits >= FIRE_HITS ? "One more hit and it blows! " : "") + "Follow the arrow to " + guide.shop.name + " (" + distanceText(guide.far) + ")";
+    return (player.hits >= FIRE_HITS ? "One more hit and it blows! " : "") + "Follow the arrow to " + guide.shop.name + " (" + distanceText(guide.far) + ", $" + price + ")";
   }
   return "";
 }

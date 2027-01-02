@@ -94,7 +94,7 @@ function readSave() {
     const save = JSON.parse(localStorage.getItem(SAVE_NAME));
     if (save && Number.isFinite(save.x) && Number.isFinite(save.y) && Number.isFinite(save.angle)) {
       if (!(save.hits >= 0 && save.hits <= FIRE_HITS)) save.hits = 0; // Older saves don't have this.
-      if (!(save.money >= 0)) save.money = 0;
+      if (!(save.money >= 0)) save.money = START_MONEY; // taxis.js
       if (!(save.hour >= 0 && save.hour < 24)) save.hour = START_HOUR; // daynight.js
       return save;
     }

@@ -4,6 +4,7 @@
 // ---------- Settings: change these numbers and see what happens! ----------
 
 const TANK_TIME = 300;        // how many seconds of boating a full tank lasts (300 is 5 minutes)
+const GAS_PRICE = 6;          // how many dollars a minute of boating costs, so a full tank is $30 (0 is free)
 const FILL_TIME = 6;          // how many seconds it takes to fill an empty tank
 const FILL_DISTANCE = 6;      // how close to the middle of the gas spot you must stop, in metres
 const LOW_GAS = 60;           // the bar turns red when this many seconds are left
@@ -34,6 +35,8 @@ const gasText = document.getElementById("gas-text");
 
 let isFilling = false;
 let nextGlug = 0;
+let paidGas = 0;              // gas you've paid for that isn't in the tank yet, in seconds of boating
+let gasBill = 0;              // how many dollars this visit has cost so far
 
 // ---------- Building the stations ----------
 
@@ -85,13 +88,31 @@ function gasDockHere() {
   return Math.hypot(dock.x - player.x, dock.y - player.y) < FILL_DISTANCE ? dock : null;
 }
 
+// ---------- Paying ----------
+
+// The pump sells gas one dollar at a time. The answer is false if you have no money left.
+function payForGas() {
+  if (GAS_PRICE === 0) paidGas = Infinity;
+  if (paidGas < 0.001 && money > 0) { // Adding up lots of tiny amounts isn't perfectly exact, so we don't check for 0.
+    money--; // taxis.js
+    gasBill++;
+    paidGas = 60 / GAS_PRICE;
+  }
+  return paidGas >= 0.001;
+}
+
+// How many dollars to fill the tank?
+function fillPrice() {
+  return Math.max(0, Math.ceil(((TANK_TIME - player.gas - paidGas) / 60) * GAS_PRICE - 0.001));
+}
+
 // ---------- Every moment ----------
 
 // game.js calls this about 60 times a second.
 function updateGas(time) {
   const isAboard = isInSpeedboat() && !isGameOver();
   const wasFilling = isFilling;
-  isFilling = isAboard && player.gas < TANK_TIME && Math.abs(player.speed) < 0.5 && gasDockHere() !== null;
+  isFilling = isAboard && player.gas < TANK_TIME && Math.abs(player.speed) < 0.5 && gasDockHere() !== null && payForGas();
   if (isFilling) {
     if (!wasFilling) nextGlug = 0;
     nextGlug -= time;
@@ -99,8 +120,14 @@ function updateGas(time) {
       playGlug(player.gas / TANK_TIME); // sound.js
       nextGlug = 0.22;
     }
-    player.gas = Math.min(TANK_TIME, player.gas + (TANK_TIME / FILL_TIME) * time);
+    const added = Math.min(TANK_TIME - player.gas, paidGas, (TANK_TIME / FILL_TIME) * time);
+    player.gas = Math.min(TANK_TIME, player.gas + added);
+    if (TANK_TIME - player.gas < 0.001) player.gas = TANK_TIME;
+    paidGas -= added;
     if (player.gas === TANK_TIME) playAllDone(); // ding-ding!
+  } else if (gasBill > 0) {
+    showNews("You paid $" + gasBill + " for gas"); // taxis.js
+    gasBill = 0;
   }
 
   gasBox.hidden = !isAboard;
@@ -115,7 +142,10 @@ function updateGas(time) {
 function gasHint() {
   if (!isInSpeedboat()) return "";
   if (isFilling) return "Filling up... " + Math.floor((player.gas / TANK_TIME) * 100) + "%";
-  if (gasDockHere() && player.gas < TANK_TIME * 0.95) return "Stop here to fill up";
+  if (gasDockHere() && player.gas < TANK_TIME * 0.95) {
+    if (money === 0 && fillPrice() > 0) return "You have no money for gas";
+    return fillPrice() > money ? "Stop here for $" + money + " of gas" : "Stop here to fill up ($" + fillPrice() + ")";
+  }
   if (player.gas > LOW_GAS || player.gas === 0) return "";
   const dock = nearestGasDock();
   const far = Math.hypot(dock.x - player.x, dock.y - player.y);

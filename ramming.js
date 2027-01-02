@@ -1,5 +1,6 @@
-// This file lets you plow through other vehicles when you drive a big work truck, a bus or a stolen SWAT truck.
+// This file lets you plow through other vehicles when you drive a big work truck, a bus, or a stolen fire truck or SWAT truck.
 // Whatever you hit gets pushed along, slides to one side and spins, instead of stopping you.
+// Normal cars can't do that. They stop, but a fast crash still gives the other car a small shove.
 
 // ---------- Settings: change these numbers and see what happens! ----------
 
@@ -12,15 +13,22 @@ const SIDE_KICK = 0.8;        // how much cars slide out to the side (0 pushes t
 const MOST_KICK = 12;         // the fastest they can go sideways, in metres per second
 const SLIDE_GRIP = 24;        // how quickly a sliding vehicle stops (smaller slides further, like on ice)
 const MOST_SPIN = 3;          // the fastest a vehicle can spin after you hit it (0 means no spinning)
+const SHOVE_SPEED = 11.1;     // a normal car that hits faster than this gives a bigger shove (11.1 is 40 km/h)
+const SHOVE_TAP = 0.5;        // how far the other car slides if you hit it slower than that, in metres
+const SHOVE_NEAR = 1;         // how far it slides if you hit it right at that speed
+const SHOVE_FAR = 3;          // how far it slides if you hit it at top speed (make all three 0 for no small shoves)
+const SHOVE_SPIN = 0.12;      // how much it turns if you hit it off-centre (0 means it doesn't)
+const BACK_TO_LANE = 0.25;    // how quickly a driver steers back into their lane afterward (bigger is sharper)
 const DRIVER_WAIT = 0.5;      // seconds after it stops sliding before its driver jumps out
 
 let shoved = []; // vehicles that are sliding now, or whose driver hasn't jumped out yet
 
 // Can this vehicle push others out of the way? "kind" means it's a work vehicle from trucks.js,
 // and "isTruck" means it's one of the big ones, so vans and pickups can't.
-// SWAT trucks (see swat.js) can too, once you've stolen one.
+// Fire trucks and SWAT trucks (see swat.js) can too, once you've stolen one.
 function canRam(vehicle) {
-  return isSwat(vehicle) || Boolean(vehicle.kind && vehicle.isTruck);
+  const isFireTruck = vehicle.type !== undefined && vehicle.type.name === "fire";
+  return isFireTruck || isSwat(vehicle) || Boolean(vehicle.kind && vehicle.isTruck);
 }
 
 function weightOf(vehicle) {
@@ -117,6 +125,7 @@ function shove(pusher, other, goX, goY, speed, pushed) {
     other.slide = { x: 0, y: 0, spin: 0, side: Math.random() < 0.5 ? -1 : 1, contact: 0, stopped: 0, straight: 0, isNew: true };
   }
   const slide = other.slide;
+  slide.isSmall = false;
   if (Math.abs(across) > 0.3) slide.side = Math.sign(across);
 
   // A hit from straight behind pushes it forward a lot. A scrape along the side doesn't.
@@ -206,6 +215,63 @@ function ramThrough(overlapping, time) {
   return stuck;
 }
 
+// ---------- Small shoves from normal cars ----------
+
+// game.js calls this when a normal car hits something. "from" is the player's car just before they touched.
+function smallShove(other, from, speed) {
+  if (other.isTruck) return; // Big trucks are too heavy.
+
+  // Push it directly away from the side that was hit. Scraping along the side of a car hardly pushes it at all.
+  const way = waysOut(from, other)[0];
+  const straight = Math.abs(way.dx * Math.cos(from.angle) + way.dy * Math.sin(from.angle));
+  const force = Math.abs(speed) * straight;
+  if (force < HIT_SPEED) return; // This was only a touch (see damage.js).
+  const isTap = force < SHOVE_SPEED;
+  const howHard = Math.min(1, (force - SHOVE_SPEED) / (TOP_SPEED - SHOVE_SPEED));
+  const distance = isTap ? SHOVE_TAP : SHOVE_NEAR + (SHOVE_FAR - SHOVE_NEAR) * howHard;
+  if (distance === 0) return;
+  const slideSpeed = Math.sqrt(2 * SLIDE_GRIP * distance); // the speed that takes this far to stop
+
+  // Did you hit it off-centre? Then it turns too.
+  const lever = (from.x - other.x) * way.dy - (from.y - other.y) * way.dx;
+  const spin = Math.max(-1, Math.min(1, lever / (other.length / 2))) * slideSpeed * SHOVE_SPIN;
+
+  // Cars in traffic stay in traffic, and drive back to their lane afterward (see returnToLane).
+  if (!traffic.includes(other)) takeOffRoute(other);
+  if (responders.includes(other) && !isTap) {
+    other.speed = 0;
+    other.stunned = Math.max(other.stunned, 1);
+  }
+  if (!shoved.includes(other)) shoved.push(other);
+  other.slide = { x: way.dx * slideSpeed, y: way.dy * slideSpeed, spin, side: 1, contact: 0, stopped: 0, straight, isNew: true, isSmall: true };
+}
+
+// Remember how far a car in traffic has been knocked away from its lane. traffic.js adds this to its place on the road.
+function knockFromLane(vehicle, before) {
+  if (!vehicle.knock) vehicle.knock = { x: 0, y: 0, turn: 0 };
+  vehicle.knock.x += vehicle.x - before.x;
+  vehicle.knock.y += vehicle.y - before.y;
+  vehicle.knock.turn += vehicle.angle - before.angle;
+}
+
+// traffic.js calls this while a vehicle drives. If it was knocked away from its lane, it steers back a little at a time.
+function returnToLane(vehicle, time) {
+  const knock = vehicle.knock;
+  if (!knock) return;
+  const size = Math.max(Math.hypot(knock.x, knock.y), Math.abs(knock.turn) * 2);
+  const left = Math.max(0, size - vehicle.speed * BACK_TO_LANE * time);
+  if (left === 0) {
+    vehicle.angle -= knock.turn;
+    vehicle.knock = null;
+    return;
+  }
+  const turnBefore = knock.turn;
+  knock.x *= left / size;
+  knock.y *= left / size;
+  knock.turn *= left / size;
+  vehicle.angle += knock.turn - turnBefore;
+}
+
 // ---------- Every moment ----------
 
 // game.js calls this about 60 times a second. It keeps the vehicles you hit sliding until they stop.
@@ -235,9 +301,12 @@ function updateShoved(time) {
 function slideAlong(vehicle, speed, time) {
   const slide = vehicle.slide;
   const before = { x: vehicle.x, y: vehicle.y, angle: vehicle.angle };
+  // A small shove isn't strong enough to push a second vehicle, so it stops there.
+  const inTheWay = slide.isSmall ? allVehicles().filter((other) => other !== vehicle && !vehiclesTouch(other, vehicle)) : [];
   const moved = tryToMove(vehicle, vehicle.x + slide.x * time, vehicle.y + slide.y * time, vehicle.angle + slide.spin * time);
-  if (!moved || (splashTime <= 0 && vehiclesTouch(vehicle, player) && !canRam(player))) {
-    // It slid into a building, the water's edge or you.
+  const isBlocked = inTheWay.some((other) => vehiclesTouch(other, vehicle));
+  if (!moved || isBlocked || (splashTime <= 0 && vehiclesTouch(vehicle, player) && !canRam(player))) {
+    // It slid into a building, the water's edge, another vehicle or you.
     Object.assign(vehicle, before);
     if (!moved) {
       playCrash(speed * loudnessAt(vehicle));
@@ -249,8 +318,9 @@ function slideAlong(vehicle, speed, time) {
   for (const person of everyoneOnFoot()) {
     if (vehiclesTouch(person, vehicle)) pushAside(person, vehicle); // They jump out of the way.
   }
+  if (traffic.includes(vehicle)) knockFromLane(vehicle, before);
   const pushed = [];
-  pushIntoOthers(vehicle, slide.x / speed, slide.y / speed, speed, pushed);
+  if (!slide.isSmall) pushIntoOthers(vehicle, slide.x / speed, slide.y / speed, speed, pushed);
   if (!vehicle.isTruck && findHeavy(pushed)) slide.x = slide.y = 0; // It slid into a big truck.
 
   // The tires grip the road, so it slows down.

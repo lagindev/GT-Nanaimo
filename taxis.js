@@ -13,6 +13,7 @@ const TAXI_CURB_TIME = 2;     // the shortest time a taxi waits at the curb, in 
 const TAXI_PATIENCE = 30;     // seconds before a driver gives up on a stop
 
 // Your own taxi job.
+const START_MONEY = 100;      // how many dollars you have in a new game
 const PICKUP_NEAR = 80;       // your next passenger is at least this far away, in metres
 const PICKUP_FAR = 350;       // and at most this far
 const DROP_NEAR = 600;        // the same, for where they want to go
@@ -33,7 +34,7 @@ const LIT_COLOR = "#fff3a8";
 const moneyBox = document.getElementById("money");
 const taxiBox = document.getElementById("taxi");
 
-let money = 0;
+let money = START_MONEY;      // repairs.js and fuel.js take some of this when you buy something
 let taxiJob = null;           // your taxi job, or null when you aren't working
 let taxiNews = null;          // a message that stays up for a few seconds: { text, time }
 
@@ -430,7 +431,6 @@ function taxiGoal() {
 
 function showTaxiBoxes() {
   moneyBox.textContent = "$" + money.toLocaleString("en-CA");
-  moneyBox.hidden = money === 0 && !isTaxi(player);
   let text = taxiNews ? taxiNews.text : "";
   if (taxiJob && !taxiNews) {
     const far = guide && taxiJob.stop && guide.shop === taxiJob.stop ? " · " + distanceText(guide.far) : "";
