@@ -18,7 +18,7 @@ const METRO_STOPS = [
   { name: "Downtown", x: 307.5, y: 33.9, angle: 2.78 },        // the park beside the Bastion
   { name: "University", x: -1972, y: 944, angle: 0.87 },       // Fourth Street
   { name: "Hospital", x: -2220.5, y: -1746.5, angle: -1.88 },  // Dufferin Crescent
-  { name: "Departure Bay", x: -2189.5, y: -4255.5, angle: 0.28 }, // beside the 8-Twelve
+  { name: "Departure Bay", x: -2189.5, y: -4255.5, angle: 0.28 }, // beside the Lamplight Corner Store
   { name: "Hammond Bay", x: -2790, y: -7121, angle: 1.6 },     // by the pub's parking lot, Hammond Bay Road
   { name: "Dover", x: -6699.6, y: -7589.9, angle: -0.07 },     // beside the high school, McGirr Road
   { name: "Woodgroove", x: -7894, y: -7458, angle: 1.55 },     // Aulds Road

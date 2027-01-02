@@ -11,9 +11,9 @@ const GAS_IS_LOW = "I'm running low on gas!";
 const GAS_IS_GONE = "I'm out of gas!";
 
 // x and y are where you stop your boat. The pump stands beside it, on the dock or inside the gas station.
-// Retro-Canada and Splash n Dash are on the real map. The ones with a "name" here are made up, so we build them a station.
+// Lantern Gas and Splash n Dash are on the real map. The ones with a "name" here are made up, so we build them a station.
 const GAS_DOCKS = [
-  { x: 442.5, y: -115.5, pumpX: 446.4, pumpY: -112.4 },   // Retro-Canada Gas, at the downtown marina
+  { x: 442.5, y: -115.5, pumpX: 446.4, pumpY: -112.4 },   // Lantern Gas, at the downtown marina
   { x: 320.6, y: -399.6, pumpX: 322.7, pumpY: -395, name: "Otter Gas" },     // Front Street
   { x: -126.1, y: -1223.9, pumpX: -124.7, pumpY: -1219.1, name: "Buoy Oh Buoy Gas" }, // Townsite Road
   { x: -351.6, y: -1736.3, pumpX: -351.7, pumpY: -1731.3, name: "Knot Empty Gas" }, // Stewart Avenue, south
@@ -26,7 +26,7 @@ const GAS_DOCKS = [
 
 const STATION_LENGTH = 11;    // the size of the gas station buildings, in metres
 const STATION_WIDTH = 5.2;
-const STATION_ROOF = { kind: "sloped", color: [158, 76, 66] }; // red, like Retro-Canada
+const STATION_ROOF = { kind: "sloped", color: [158, 76, 66] }; // red, like Lantern Gas
 
 const gasBox = document.getElementById("gas");
 const gasBar = document.getElementById("gas-bar");
