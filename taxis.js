@@ -21,6 +21,7 @@ const TAXI_STOP_DISTANCE = 9; // how close you must stop, in metres
 const FARE_START = 5;         // every ride costs this many dollars...
 const FARE_PER_KM = 10;       // ...plus this many for each kilometre
 const TAXI_PACE = 15;         // a good driver averages this many metres per second (15 is 54 km/h)
+const TAXI_NIGHT_PACE = 19.5; // the same, at night, when the roads are empty (19.5 is 70 km/h)
 const TAXI_EXTRA_TIME = 15;   // extra seconds to get there
 const CRASH_TIP_LOSS = 0.25;  // each crash takes away this much of your tip (0.25 is a quarter)
 const STAR_TIP_LOSS = 0.25;   // the same, for each wanted star you get with a passenger in the car
@@ -325,6 +326,14 @@ function meetPlayer(person, time) {
   return true;
 }
 
+// How fast do passengers expect you to go? Faster at night, and halfway between at dawn and dusk.
+// This is only checked at the pickup, so your time limit never changes during a ride.
+function taxiPace() {
+  if (isNight()) return TAXI_NIGHT_PACE; // daynight.js
+  if (crowdSize() < 1) return (TAXI_PACE + TAXI_NIGHT_PACE) / 2;
+  return TAXI_PACE;
+}
+
 function startRide(person) {
   const found = findTaxiStop(DROP_NEAR, DROP_FAR);
   if (!found) {
@@ -333,7 +342,7 @@ function startRide(person) {
   }
   getInTaxi(person, player);
   playDoor();
-  const timeLimit = found.far / TAXI_PACE + TAXI_EXTRA_TIME;
+  const timeLimit = found.far / taxiPace() + TAXI_EXTRA_TIME;
   const fare = Math.round(FARE_START + (found.far / 1000) * FARE_PER_KM);
   Object.assign(taxiJob, {
     customer: null,

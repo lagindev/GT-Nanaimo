@@ -7,7 +7,7 @@
 // ---------- Settings: change these numbers and see what happens! ----------
 
 const DAY_NIGHT = true;       // false turns off this whole file, so it's always day
-const DAY_LENGTH = 16;        // how many real minutes a full day lasts
+const DAY_LENGTH = 24;        // how many real minutes a full day lasts (24 makes each hour last one minute)
 const START_HOUR = 8;         // what time a new game starts (8 is 8 am, and 20 is 8 pm)
 const SKIP_HOURS = 3;         // how many hours the N key skips
 const DAWN_CROWD = 0.4;       // how busy the streets are at dawn (0.4 is 40% of the daytime traffic and pedestrians)
