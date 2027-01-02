@@ -8,6 +8,7 @@ const SILENT_CHANCE = 0.35;   // how often one has its lights on but no siren (0
 const RESPONDER_SPEED = 50;   // metres per second (45 is about 160 km/h)
 const PULL_OVER_DISTANCE = 110; // drivers this close (in metres) pull over and stop
 const CHASE_WARNING = 45;     // the same, for a police car that's chasing you (less time to get out of the way!)
+const LIGHTS_PATIENCE = 5;    // if you stop with your lights on, drivers wait this many seconds, then carry on
 const LONGEST_TRIP = 35;      // seconds before a siren fades out when it's out of view
 const SIREN_FADE = 100;       // how far off the screen you can still hear the siren
 
@@ -322,8 +323,36 @@ function driveResponder(responder, time) {
 
 // ---------- Making the other traffic pull over ----------
 
+let stoppedWithLights = 0; // how many seconds you've been stopped with your lights on
+
+// Is the player driving a first responder's vehicle with its lights on?
+function playerHasLightsOn() {
+  return Boolean(player.type && player.lightsOn) && !player.isWreck && splashTime <= 0 && stoppedWithLights < LIGHTS_PATIENCE;
+}
+
+// Is this vehicle close to the player's flashing lights, and not behind them?
+function seesPlayerLights(vehicle) {
+  if (!playerHasLightsOn()) return false;
+  const gapX = vehicle.x - player.x;
+  const gapY = vehicle.y - player.y;
+  const isBehind = gapX * Math.cos(player.angle) + gapY * Math.sin(player.angle) < 0;
+  return Math.hypot(gapX, gapY) < (isBehind ? 25 : PULL_OVER_DISTANCE);
+}
+
+// Is this vehicle sideways across the road, right in front of the player?
+function isCrossingPlayer(vehicle) {
+  const dx = Math.cos(player.angle);
+  const dy = Math.sin(player.angle);
+  const gapX = vehicle.x - player.x;
+  const gapY = vehicle.y - player.y;
+  const turned = Math.abs(Math.sin(vehicle.angle - player.angle));
+  const sideways = Math.abs(-gapX * dy + gapY * dx);
+  return turned > 0.7 && gapX * dx + gapY * dy > 0 && sideways < (player.width + vehicle.length) / 2 + 1;
+}
+
 // Drivers stop while the first responder is close, until it has gone past.
 function hearsSiren(vehicle) {
+  if (seesPlayerLights(vehicle)) return true;
   return responders.some(function (responder) {
     const gapX = vehicle.x - responder.x;
     const gapY = vehicle.y - responder.y;
@@ -355,7 +384,7 @@ function makeWay(vehicle, speed, time) {
   if (!pullOver) return speed;
   // Anyone right in the way keeps moving until they're clear.
   const inTheWay = responders.some((responder) => spaceBeforeResponderHits(responder, vehicle) < Infinity);
-  if (inTheWay) return Math.min(speed, 8);
+  if (inTheWay || (seesPlayerLights(vehicle) && isCrossingPlayer(vehicle))) return Math.min(speed, 8);
   return Math.abs(target - vehicle.shift) > 0.2 ? Math.min(speed, 2.5) : 0;
 }
 
@@ -363,6 +392,7 @@ function makeWay(vehicle, speed, time) {
 
 // game.js calls this about 60 times a second.
 function updateResponder(time) {
+  stoppedWithLights = player.lightsOn && Math.abs(player.speed) < 1 ? stoppedWithLights + time : 0;
   nextResponderIn -= time;
   if (responders.length === 0 && nextResponderIn <= 0) {
     sendResponder();
@@ -418,7 +448,7 @@ function playLoudestSiren() {
 }
 
 // game.js calls this when the player presses L. It only works in a first responder's vehicle.
-// The lights flash without a siren, and stay on if you get out.
+// The lights flash without a siren, and stay on if you get out. Traffic pulls over while you drive with them on.
 function toggleLights() {
   if (!canUseHorn() || !player.type) return;
   player.lightsOn = !player.lightsOn;
