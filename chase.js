@@ -799,6 +799,10 @@ function updateChase(time) {
   if (!isChasing() && sinceLastRam > RAM_MEMORY) carsRammed = 0;
   if (isChasing() && !isGameOver()) {
     chaseTime -= time;
+    if (chaseTime <= 0) {
+      escapeChase(); // The countdown ran out, so they give up.
+      return showChase();
+    }
     nextBackupIn -= time;
     if (backupsToSend > 0 && nextBackupIn <= 0 && splashTime <= 0) {
       if (sendBackup(RESPONDER_TYPES[0])) backupsToSend = backupsToSend - 1;
@@ -810,7 +814,6 @@ function updateChase(time) {
     updateRoadblock(time);
     updateOfficers(time);
     checkBusted(time);
-    if (chaseTime <= 0) escapeChase();
   } else {
     updateOfficers(time); // They may still be walking back to their cars.
   }
@@ -823,6 +826,7 @@ function escapeChase() {
   calmTime = 5;
   for (const responder of responders) {
     if (responder.scene) continue; // It still has someone to help.
+    if (isChaser(responder)) responder.silent = true; // The siren stops, but the lights keep flashing.
     responder.leaving = true; // Time to go home.
     responder.age = LONGEST_TRIP;
   }
