@@ -59,6 +59,7 @@ function addBox(shape) {
     shape.bottom = Math.max(shape.bottom, shape.p[i + 1]);
   }
 }
+buildGasStations(); // fuel.js
 for (const name in MAP) {
   if (name !== "bounds") {
     MAP[name].forEach(addBox);

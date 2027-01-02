@@ -11,17 +11,22 @@ const GAS_IS_LOW = "I'm running low on gas!";
 const GAS_IS_GONE = "I'm out of gas!";
 
 // x and y are where you stop your boat. The pump stands beside it, on the dock or inside the gas station.
+// Retro-Canada and Splash n Dash are on the real map. The ones with a "name" here are made up, so we build them a station.
 const GAS_DOCKS = [
   { x: 442.5, y: -115.5, pumpX: 446.4, pumpY: -112.4 },   // Retro-Canada Gas, at the downtown marina
-  { x: 320.6, y: -399.6, pumpX: 322.7, pumpY: -395 },     // Front Street
-  { x: -126.1, y: -1223.9, pumpX: -124.7, pumpY: -1219.1 }, // Townsite Road
-  { x: -351.6, y: -1736.3, pumpX: -351.7, pumpY: -1731.3 }, // Stewart Avenue, south
+  { x: 320.6, y: -399.6, pumpX: 322.7, pumpY: -395, name: "Otter Gas" },     // Front Street
+  { x: -126.1, y: -1223.9, pumpX: -124.7, pumpY: -1219.1, name: "Buoy Oh Buoy Gas" }, // Townsite Road
+  { x: -351.6, y: -1736.3, pumpX: -351.7, pumpY: -1731.3, name: "Knot Empty Gas" }, // Stewart Avenue, south
   { x: -544.3, y: -2452.4, pumpX: -549, pumpY: -2450.7 }, // Splash n Dash Boat Gas, Stewart Avenue
-  { x: -582.1, y: -2650.9, pumpX: -577.1, pumpY: -2651.2 }, // Zorkin Road
-  { x: 786.7, y: -1436.6, pumpX: 791.6, pumpY: -1435.6 }, // the island across the harbour
-  { x: 974.7, y: -1087.3, pumpX: 973.7, pumpY: -1092.2 }, // Pirates Lane
-  { x: -1548.3, y: -4661.3, pumpX: -1552.8, pumpY: -4658.9 }, // Hammond Bay Road
+  { x: -582.1, y: -2650.9, pumpX: -577.1, pumpY: -2651.2, name: "Seagull Gas" }, // Zorkin Road
+  { x: 786.7, y: -1436.6, pumpX: 791.6, pumpY: -1435.6, name: "Barnacle Gas" }, // the island across the harbour
+  { x: 974.7, y: -1087.3, pumpX: 973.7, pumpY: -1092.2, name: "Pirate Gas" }, // Pirates Lane
+  { x: -1548.3, y: -4661.3, pumpX: -1552.8, pumpY: -4658.9, name: "Fill & Chill Gas" }, // Hammond Bay Road
 ];
+
+const STATION_LENGTH = 11;    // the size of the gas station buildings, in metres
+const STATION_WIDTH = 5.2;
+const STATION_ROOF = { kind: "sloped", color: [158, 76, 66] }; // red, like Retro-Canada
 
 const gasBox = document.getElementById("gas");
 const gasBar = document.getElementById("gas-bar");
@@ -29,6 +34,29 @@ const gasText = document.getElementById("gas-text");
 
 let isFilling = false;
 let nextGlug = 0;
+
+// ---------- Building the stations ----------
+
+// game.js calls this once, before the boats are tied up, so no boat is left where a station goes.
+// Each building floats beside the dock, across from the pump, so you can still walk past it.
+function buildGasStations() {
+  for (const { x, y, pumpX, pumpY, name } of GAS_DOCKS) {
+    if (!name) continue;
+    const distance = Math.hypot(pumpX - x, pumpY - y);
+    const dx = (pumpX - x) / distance; // the direction from the boat to the pump
+    const dy = (pumpY - y) / distance;
+    const middleX = pumpX + dx * (STATION_WIDTH / 2 + 1.8);
+    const middleY = pumpY + dy * (STATION_WIDTH / 2 + 1.8);
+    const p = [];
+    for (const [along, across] of [[-0.5, -0.5], [0.5, -0.5], [0.5, 0.5], [-0.5, 0.5]]) {
+      p.push(middleX - dy * along * STATION_LENGTH + dx * across * STATION_WIDTH);
+      p.push(middleY + dx * along * STATION_LENGTH + dy * across * STATION_WIDTH);
+    }
+    MAP.buildings.push({ name, p });
+    SPECIAL_ROOFS[name] = STATION_ROOF; // roofs.js
+  }
+  SPECIAL_ROOFS["Splash n Dash Boat Gas"] = STATION_ROOF;
+}
 
 // ---------- The tank ----------
 
